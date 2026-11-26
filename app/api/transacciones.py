@@ -65,6 +65,10 @@ def leer_objeto_json(cuerpo: bytes) -> dict[str, object] | None:
             "model": Error,
             "description": "El cuerpo no es un objeto JSON válido; no se registra nada.",
         },
+        429: {
+            "model": Error,
+            "description": "Se superó el límite de solicitudes por IP; lo responde el proxy.",
+        },
         503: {
             "model": Error,
             "description": "La base de datos no está disponible ni para registrar la R05.",

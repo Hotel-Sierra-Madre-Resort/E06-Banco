@@ -1,5 +1,9 @@
 """El esquema publicado en /openapi.json acepta y rechaza lo mismo que el contrato del Pr8."""
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 
 from tests.integracion.contrato import (
@@ -9,6 +13,8 @@ from tests.integracion.contrato import (
     operacion,
     validador,
 )
+
+RAIZ = Path(__file__).resolve().parents[2]
 
 SOLTRANSF_TRANSFERENCIA = {
     "folio_solicitud": "RES-2026-000001",
@@ -75,14 +81,28 @@ def test_publica_soltransf_como_cuerpo_con_los_ejemplos_del_contrato(documento, 
         soltransf.validate(ejemplo["value"])
 
 
-def test_publica_edotransf_para_200_y_error_para_400_y_503_sin_422(documento):
+def test_publica_edotransf_para_200_y_error_para_400_429_y_503_sin_422(documento):
     respuestas = operacion(documento)["responses"]
 
     assert operacion(documento)["operationId"] == "procesarTransaccion"
-    assert set(respuestas) == {"200", "400", "503"}
+    assert set(respuestas) == {"200", "400", "429", "503"}
     assert esquema_de_respuesta(documento, 200) == esquema_de_componente("EdoTransf")
     assert esquema_de_respuesta(documento, 400) == esquema_de_componente("Error")
+    assert esquema_de_respuesta(documento, 429) == esquema_de_componente("Error")
     assert esquema_de_respuesta(documento, 503) == esquema_de_componente("Error")
+
+
+def cuerpo_del_429_de_nginx(configuracion: Path) -> dict:
+    coincidencia = re.search(r"return 429 '(.+)';", configuracion.read_text(encoding="utf-8"))
+    assert coincidencia, f"{configuracion.name} no responde 429 con cuerpo"
+    return json.loads(coincidencia.group(1))
+
+
+def test_el_429_que_responde_nginx_valida_contra_error(documento):
+    cuerpo = cuerpo_del_429_de_nginx(RAIZ / "nginx" / "local.conf")
+
+    validador(documento, esquema_de_respuesta(documento, 429)).validate(cuerpo)
+    assert cuerpo["error"] == "DEMASIADAS_SOLICITUDES"
 
 
 # --- SolTransf ---
