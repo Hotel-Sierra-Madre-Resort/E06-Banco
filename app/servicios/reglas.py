@@ -9,6 +9,7 @@ from typing import TypeIs
 from app.dominio import (
     ZONA_HORARIA,
     CodigoRechazo,
+    CuentaConsultada,
     EstatusCuenta,
     SistemaSolicitante,
     TipoOperacion,
@@ -20,14 +21,6 @@ PATRON_FECHA_HORA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}
 
 CENTAVO = Decimal("0.01")
 LIMITE_IMPORTE = Decimal("1E10")
-
-
-@dataclass(frozen=True)
-class CuentaConsultada:
-    numero_cuenta: str
-    estatus: EstatusCuenta
-    saldo: Decimal
-    titular: str
 
 
 @dataclass(frozen=True)
@@ -46,45 +39,6 @@ class SolicitudValidada:
     @property
     def rechazo(self) -> CodigoRechazo | None:
         return CodigoRechazo.R06 if self.campos_invalidos else None
-
-
-def deducir_tipo_operacion(cuenta_origen: object, cuenta_destino: object) -> TipoOperacion:
-    if cuenta_destino in (None, ""):
-        return TipoOperacion.RETIRO
-    if cuenta_destino == cuenta_origen:
-        return TipoOperacion.DEPOSITO
-    return TipoOperacion.TRANSFERENCIA
-
-
-def normalizar_titular(nombre: str) -> str:
-    descompuesto = unicodedata.normalize("NFKD", nombre)
-    sin_acentos = "".join(
-        caracter for caracter in descompuesto if not unicodedata.combining(caracter)
-    )
-    return " ".join(sin_acentos.split()).casefold()
-
-
-def esta_activa(cuenta: CuentaConsultada | None) -> TypeIs[CuentaConsultada]:
-    return cuenta is not None and cuenta.estatus == EstatusCuenta.ACTIVA
-
-
-def evaluar_cuentas(
-    tipo: TipoOperacion,
-    origen: CuentaConsultada | None,
-    destino: CuentaConsultada | None,
-    titular: str,
-    importe: Decimal,
-) -> CodigoRechazo | None:
-    """Devuelve el primer rechazo en el orden R01, R04, R02, R03, o None si se aprueba."""
-    if not esta_activa(origen):
-        return CodigoRechazo.R01
-    if normalizar_titular(titular) != normalizar_titular(origen.titular):
-        return CodigoRechazo.R04
-    if tipo == TipoOperacion.TRANSFERENCIA and not esta_activa(destino):
-        return CodigoRechazo.R02
-    if tipo != TipoOperacion.DEPOSITO and origen.saldo < importe:
-        return CodigoRechazo.R03
-    return None
 
 
 def es_almacenable(texto: str) -> bool:
@@ -136,6 +90,14 @@ def es_cuenta(valor: str | None) -> bool:
     return valor is not None and PATRON_CUENTA.fullmatch(valor) is not None
 
 
+def deducir_tipo_operacion(cuenta_origen: object, cuenta_destino: object) -> TipoOperacion:
+    if cuenta_destino in (None, ""):
+        return TipoOperacion.RETIRO
+    if cuenta_destino == cuenta_origen:
+        return TipoOperacion.DEPOSITO
+    return TipoOperacion.TRANSFERENCIA
+
+
 def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
     """Captura lo que cabe en cada columna y señala los campos que producen R06."""
     folio = capturar_texto(datos.get("folio_solicitud"), 20)
@@ -178,3 +140,34 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
         concepto=concepto,
         campos_invalidos=frozenset(invalidos),
     )
+
+
+def normalizar_titular(nombre: str) -> str:
+    descompuesto = unicodedata.normalize("NFKD", nombre)
+    sin_acentos = "".join(
+        caracter for caracter in descompuesto if not unicodedata.combining(caracter)
+    )
+    return " ".join(sin_acentos.split()).casefold()
+
+
+def esta_activa(cuenta: CuentaConsultada | None) -> TypeIs[CuentaConsultada]:
+    return cuenta is not None and cuenta.estatus == EstatusCuenta.ACTIVA
+
+
+def evaluar_cuentas(
+    tipo: TipoOperacion,
+    origen: CuentaConsultada | None,
+    destino: CuentaConsultada | None,
+    titular: str,
+    importe: Decimal,
+) -> CodigoRechazo | None:
+    """Devuelve el primer rechazo en el orden R01, R04, R02, R03, o None si se aprueba."""
+    if not esta_activa(origen):
+        return CodigoRechazo.R01
+    if normalizar_titular(titular) != normalizar_titular(origen.titular):
+        return CodigoRechazo.R04
+    if tipo == TipoOperacion.TRANSFERENCIA and not esta_activa(destino):
+        return CodigoRechazo.R02
+    if tipo != TipoOperacion.DEPOSITO and origen.saldo < importe:
+        return CodigoRechazo.R03
+    return None

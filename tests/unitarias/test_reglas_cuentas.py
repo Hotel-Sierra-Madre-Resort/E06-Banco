@@ -2,9 +2,8 @@ from decimal import Decimal
 
 import pytest
 
-from app.dominio import CodigoRechazo, EstatusCuenta, TipoOperacion
+from app.dominio import CodigoRechazo, CuentaConsultada, EstatusCuenta, TipoOperacion
 from app.servicios.reglas import (
-    CuentaConsultada,
     deducir_tipo_operacion,
     evaluar_cuentas,
     normalizar_titular,
@@ -25,18 +24,18 @@ def cuenta(
     )
 
 
+ORIGEN = cuenta()
 DESTINO = cuenta(numero="8103021410", titular="Hotel Resort Sierra Madre")
 INACTIVA = EstatusCuenta.INACTIVA
 
 
 def evaluar(
     tipo: TipoOperacion,
-    origen: CuentaConsultada | None = None,
+    origen: CuentaConsultada | None = ORIGEN,
     destino: CuentaConsultada | None = DESTINO,
     titular: str = TITULAR,
     importe: str = "100.00",
 ) -> CodigoRechazo | None:
-    origen = cuenta() if origen is None else origen
     return evaluar_cuentas(tipo, origen, destino, titular, Decimal(importe))
 
 
@@ -105,7 +104,7 @@ def test_saldo_igual_al_importe_alcanza(tipo):
 
 @pytest.mark.parametrize("tipo", TODOS_LOS_TIPOS)
 def test_cuenta_origen_inexistente_es_r01(tipo):
-    assert evaluar_cuentas(tipo, None, DESTINO, TITULAR, Decimal("100.00")) is CodigoRechazo.R01
+    assert evaluar(tipo, origen=None) is CodigoRechazo.R01
 
 
 @pytest.mark.parametrize("tipo", TODOS_LOS_TIPOS)

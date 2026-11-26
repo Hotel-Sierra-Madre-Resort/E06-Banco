@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
@@ -48,3 +50,11 @@ class TipoCliente(StrEnum):
 class EstatusCuenta(StrEnum):
     ACTIVA = "ACTIVA"
     INACTIVA = "INACTIVA"
+
+
+@dataclass(frozen=True)
+class CuentaConsultada:
+    numero_cuenta: str
+    estatus: EstatusCuenta
+    saldo: Decimal
+    titular: str
