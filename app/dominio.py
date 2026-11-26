@@ -1,4 +1,7 @@
 from enum import StrEnum
+from zoneinfo import ZoneInfo
+
+ZONA_HORARIA = ZoneInfo("America/Hermosillo")
 
 
 class SistemaSolicitante(StrEnum):
