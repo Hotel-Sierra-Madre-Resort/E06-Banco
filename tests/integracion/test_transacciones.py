@@ -151,6 +151,16 @@ async def test_objeto_vacio_responde_r06_con_campos_nulos_y_tipo_retiro(cliente)
     assert comprobante["importe"] is None
 
 
+@pytest.mark.parametrize("importe", [b"1e99999999999999999999", b"1e-99999999999999999999"])
+async def test_importe_con_exponente_fuera_de_rango_es_r06_y_no_error(cliente, motor, importe):
+    respuesta = await cliente.post(URL, content=b'{"importe": ' + importe + b"}")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["codigo_rechazo"] == "R06"
+    assert respuesta.json()["importe"] is None
+    assert await contar(motor, "transaccion") == 1
+
+
 async def test_tipos_de_dato_incorrectos_no_producen_422(cliente):
     respuesta = await cliente.post(
         URL, json={"importe": "abc", "cuenta_origen": 5, "fecha_hora": [], "concepto": {}}

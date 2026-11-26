@@ -1,6 +1,6 @@
 import json
 import logging
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -34,9 +34,17 @@ def obtener_procesador(
     )
 
 
+def decimal_o_texto(numero: str) -> Decimal | str:
+    # Un exponente fuera del rango de Decimal no es un importe válido: se deja como texto y da R06.
+    try:
+        return Decimal(numero)
+    except InvalidOperation:
+        return numero
+
+
 def leer_objeto_json(cuerpo: bytes) -> dict[str, object] | None:
     try:
-        datos = json.loads(cuerpo, parse_float=Decimal)
+        datos = json.loads(cuerpo, parse_float=decimal_o_texto)
     except ValueError, RecursionError:
         return None
     return datos if isinstance(datos, dict) else None
