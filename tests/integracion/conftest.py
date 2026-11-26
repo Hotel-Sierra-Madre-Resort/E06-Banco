@@ -2,12 +2,15 @@ import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from app.configuracion import Configuracion
+from app.main import crear_app
 from tests.integracion.bd_pruebas import recrear_base, vaciar_tablas
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -47,3 +50,12 @@ async def motor(url_bd_pruebas: str) -> AsyncIterator[AsyncEngine]:
     motor = create_async_engine(url_bd_pruebas)
     yield motor
     await motor.dispose()
+
+
+@pytest.fixture
+async def cliente(url_bd_pruebas: str) -> AsyncIterator[httpx.AsyncClient]:
+    app = crear_app(Configuracion(_env_file=None, url_bd=url_bd_pruebas))
+    transporte = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transporte, base_url="http://prueba") as cliente:
+        yield cliente
+    await app.state.motor.dispose()
