@@ -7,8 +7,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER en .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
       POSTGRES_DB: ${POSTGRES_DB:?Falta POSTGRES_DB en .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Falta POSTGRES_APP_PASSWORD en .env}
     volumes:
       - datos_postgres:/var/lib/postgresql
+      # Solo corre al crear el volumen; en uno existente el rol hay que activarlo a mano.
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -19,7 +22,8 @@ services:
   api:
     build: .
     environment:
-      URL_BD: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      URL_BD: postgresql+asyncpg://banco_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      URL_BD_PROPIETARIO: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       ORIGENES_CORS: ${ORIGENES_CORS:-}
       # Solo nginx alcanza a la API: no publica puertos.
       FORWARDED_ALLOW_IPS: "*"

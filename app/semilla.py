@@ -129,7 +129,7 @@ async def cargar_semilla(motor: AsyncEngine) -> None:
 
 
 async def main() -> None:
-    motor = crear_motor(obtener_configuracion().url_bd)
+    motor = crear_motor(obtener_configuracion().url_de_propietario())
     try:
         await cargar_semilla(motor)
     finally:

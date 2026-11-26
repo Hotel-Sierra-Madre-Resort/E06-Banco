@@ -13,7 +13,7 @@ config = context.config
 
 # Los tests pasan su propia URL; configparser interpreta "%".
 if not config.get_main_option("sqlalchemy.url"):
-    url_bd = obtener_configuracion().url_bd.get_secret_value()
+    url_bd = obtener_configuracion().url_de_propietario().get_secret_value()
     config.set_main_option("sqlalchemy.url", url_bd.replace("%", "%%"))
 
 # fileConfig desactiva los loggers existentes; los tests lo apagan.
