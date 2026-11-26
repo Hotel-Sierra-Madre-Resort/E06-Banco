@@ -13,6 +13,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Sequence,
     String,
+    TypeDecorator,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -26,6 +27,16 @@ from app.dominio import (
 )
 
 Importe = Numeric(12, 2)
+
+
+class CharSinRelleno(TypeDecorator[str]):
+    """CHAR que se lee sin los espacios con que Postgres rellena hasta el largo fijo."""
+
+    impl = CHAR
+    cache_ok = True
+
+    def process_result_value(self, valor: str | None, dialect: object) -> str | None:
+        return valor.rstrip(" ") if valor is not None else None
 
 
 def valor_en(columna: str, valores: type[StrEnum]) -> str:
@@ -101,8 +112,8 @@ class Transaccion(Base):
     folio_solicitud: Mapped[str | None] = mapped_column(String(20))
     sistema_solicitante: Mapped[str | None] = mapped_column(CHAR(3))
     tipo_operacion: Mapped[str] = mapped_column(String(13))
-    cuenta_origen: Mapped[str | None] = mapped_column(CHAR(10))
-    cuenta_destino: Mapped[str | None] = mapped_column(CHAR(10))
+    cuenta_origen: Mapped[str | None] = mapped_column(CharSinRelleno(10))
+    cuenta_destino: Mapped[str | None] = mapped_column(CharSinRelleno(10))
     importe: Mapped[Decimal | None] = mapped_column(Importe)
     concepto: Mapped[str | None] = mapped_column(String(100))
     estatus: Mapped[str] = mapped_column(String(9))

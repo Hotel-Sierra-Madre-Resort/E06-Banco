@@ -1,21 +1,42 @@
 from datetime import datetime
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modelos import Movimiento, Transaccion, folio_operacion_seq
+
+
+class FolioSolicitudRepetido(Exception):
+    pass
+
+
+def restriccion_violada(error: IntegrityError) -> str | None:
+    return getattr(error.orig.__cause__, "constraint_name", None)
 
 
 class RepositorioTransacciones:
     def __init__(self, sesion: AsyncSession) -> None:
         self.sesion = sesion
 
+    async def buscar_por_folio_solicitud(self, folio_solicitud: str) -> Transaccion | None:
+        return await self.sesion.scalar(
+            select(Transaccion).where(Transaccion.folio_solicitud == folio_solicitud)
+        )
+
     async def reservar_folio_operacion(self, fecha_hora: datetime) -> str:
         numero = await self.sesion.scalar(folio_operacion_seq.next_value())
         return f"OP-{fecha_hora.year}-{numero:06d}"
 
     async def registrar(self, transaccion: Transaccion, movimientos: list[Movimiento]) -> None:
+        """Lanza FolioSolicitudRepetido si otra solicitud con el mismo folio ya se registró."""
         # Sin relationship() SQLAlchemy no ordena por FK: la transacción debe existir antes.
         self.sesion.add(transaccion)
-        await self.sesion.flush()
+        try:
+            await self.sesion.flush()
+        except IntegrityError as error:
+            if restriccion_violada(error) == "uk_transaccion_foliosolicitud":
+                raise FolioSolicitudRepetido(transaccion.folio_solicitud) from error
+            raise
         self.sesion.add_all(movimientos)
         await self.sesion.flush()

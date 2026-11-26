@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from app.configuracion import Configuracion
 from app.main import crear_app
 from app.modelos import Cliente, Cuenta
+from tests.integracion import datos
 from tests.integracion.bd_pruebas import recrear_base, vaciar_tablas
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -102,3 +103,12 @@ def crear_cuenta(motor: AsyncEngine) -> CrearCuenta:
             )
 
     return crear
+
+
+@pytest.fixture
+async def cuentas_del_pr8(crear_cuenta):
+    await crear_cuenta(datos.MARIANA, saldo="20000.00")
+    await crear_cuenta(datos.LUIS, saldo="3000.00", titular="Luis Fernando Arce Molina")
+    await crear_cuenta(
+        datos.HOTEL, saldo="0.00", titular="Hotel Resort Sierra Madre", tipo_cliente="COMERCIAL"
+    )

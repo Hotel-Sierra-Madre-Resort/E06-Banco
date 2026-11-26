@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dominio import ZONA_HORARIA, CodigoRechazo, Estatus, TipoMovimiento
 from app.modelos import Movimiento, Transaccion
 from app.repositorios.cuentas import RepositorioCuentas
-from app.repositorios.transacciones import RepositorioTransacciones
+from app.repositorios.transacciones import FolioSolicitudRepetido, RepositorioTransacciones
 from app.servicios.reglas import (
     SolicitudValidada,
     evaluar_cuentas,
@@ -31,8 +31,23 @@ class ProcesadorTransacciones:
         self.transacciones = transacciones
 
     async def procesar(self, datos: Mapping[str, object]) -> Transaccion:
+        """Procesa cada folio_solicitud una vez; si se repite, devuelve el comprobante original."""
         solicitud = validar_solicitud(datos)
+        try:
+            return await self.procesar_solicitud(solicitud)
+        except FolioSolicitudRepetido:
+            # Otra solicitud con el mismo folio se registró al mismo tiempo; el rollback ya
+            # deshizo los cambios de saldo de esta.
+            return await self.transacciones.buscar_por_folio_solicitud(solicitud.folio_solicitud)
+
+    async def procesar_solicitud(self, solicitud: SolicitudValidada) -> Transaccion:
         async with self.sesion.begin():
+            if solicitud.folio_solicitud is not None:
+                existente = await self.transacciones.buscar_por_folio_solicitud(
+                    solicitud.folio_solicitud
+                )
+                if existente is not None:
+                    return existente
             rechazo = solicitud.rechazo or await self.evaluar_cuentas(solicitud)
             fecha_hora = ahora_en_hermosillo()
             folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
