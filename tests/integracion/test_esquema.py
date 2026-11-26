@@ -184,9 +184,10 @@ async def test_folio_solicitud_repetido_viola_uk_transaccion_foliosolicitud(moto
             await conexion.execute(transaccion.values(otra_con_el_mismo_folio))
 
 
-async def test_folio_operacion_seq_empieza_en_uno(motor):
+@pytest.mark.parametrize("anio", range(2026, 2031))
+async def test_la_secuencia_de_folios_de_cada_anio_empieza_en_uno(motor, anio):
     async with motor.connect() as conexion:
-        primero = await conexion.scalar(text("SELECT nextval('folio_operacion_seq')"))
+        primero = await conexion.scalar(text(f"SELECT nextval('folio_operacion_{anio}_seq')"))
 
     assert primero == 1
 

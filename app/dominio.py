@@ -12,6 +12,10 @@ def formatear_folio_operacion(anio: int, consecutivo: int) -> str:
     return f"OP-{anio}-{consecutivo:06d}"
 
 
+def secuencia_de_folios(anio: int) -> str:
+    return f"folio_operacion_{anio}_seq"
+
+
 class SistemaSolicitante(StrEnum):
     RES = "RES"
     VST = "VST"
