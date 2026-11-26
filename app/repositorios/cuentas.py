@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Collection
 from decimal import Decimal
 
 from sqlalchemy import ColumnElement, select, update
@@ -12,13 +12,13 @@ class RepositorioCuentas:
     def __init__(self, sesion: AsyncSession) -> None:
         self.sesion = sesion
 
-    async def bloquear(self, numeros: Iterable[str]) -> dict[str, CuentaConsultada]:
+    async def bloquear(self, numeros: Collection[str]) -> dict[str, CuentaConsultada]:
         """Bloquea las cuentas hasta el fin de la transacción; las que no existen no aparecen."""
         # Bloquear siempre en orden de número evita deadlocks entre transferencias cruzadas.
         consulta = (
             select(Cuenta.numero_cuenta, Cuenta.estatus, Cuenta.saldo, Cliente.nombre)
             .join(Cliente, Cliente.id_cliente == Cuenta.id_cliente)
-            .where(Cuenta.numero_cuenta.in_(sorted(set(numeros))))
+            .where(Cuenta.numero_cuenta.in_(numeros))
             .order_by(Cuenta.numero_cuenta)
             .with_for_update(of=Cuenta)
         )

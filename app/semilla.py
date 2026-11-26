@@ -1,7 +1,7 @@
 """Clientes y cuentas de prueba: `python -m app.semilla`. Repetirla no cambia los saldos."""
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
@@ -31,7 +31,7 @@ class ClienteSemilla:
     rfc: str
     nombre: str
     tipo_cliente: TipoCliente
-    cuentas: list[CuentaSemilla] = field(default_factory=list)
+    cuentas: list[CuentaSemilla]
 
     @property
     def correo(self) -> str:
