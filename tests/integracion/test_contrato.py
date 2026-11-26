@@ -99,10 +99,18 @@ def cuerpo_del_429_de_nginx(configuracion: Path) -> dict:
 
 
 def test_el_429_que_responde_nginx_valida_contra_error(documento):
-    cuerpo = cuerpo_del_429_de_nginx(RAIZ / "nginx" / "local.conf")
+    cuerpo = cuerpo_del_429_de_nginx(RAIZ / "nginx" / "proxy-api.conf")
 
     validador(documento, esquema_de_respuesta(documento, 429)).validate(cuerpo)
     assert cuerpo["error"] == "DEMASIADAS_SOLICITUDES"
+
+
+@pytest.mark.parametrize("configuracion", ["local.conf", "produccion.conf"])
+def test_local_y_produccion_usan_el_mismo_proxy_y_limite(configuracion):
+    texto = (RAIZ / "nginx" / configuracion).read_text(encoding="utf-8")
+
+    assert "include /etc/nginx/proxy-api.conf;" in texto
+    assert "limit_req_zone $binary_remote_addr zone=transacciones" in texto
 
 
 # --- SolTransf ---
