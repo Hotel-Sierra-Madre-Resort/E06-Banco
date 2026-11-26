@@ -25,6 +25,8 @@ services:
       URL_BD: postgresql+asyncpg://banco_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
       URL_BD_PROPIETARIO: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       ORIGENES_CORS: ${ORIGENES_CORS:-}
+      TIMEOUT_BLOQUEO_MS: ${TIMEOUT_BLOQUEO_MS:-5000}
+      TIMEOUT_CONSULTA_MS: ${TIMEOUT_CONSULTA_MS:-10000}
       # Solo nginx alcanza a la API: no publica puertos.
       FORWARDED_ALLOW_IPS: "*"
     depends_on:

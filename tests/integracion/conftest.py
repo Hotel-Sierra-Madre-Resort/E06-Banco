@@ -72,11 +72,23 @@ def atender_con_el_rol_de_la_app(motor: AsyncEngine) -> None:
 
 
 @pytest.fixture
-async def app(url_bd_pruebas: str) -> AsyncIterator[FastAPI]:
-    app = crear_app(Configuracion(_env_file=None, url_bd=url_bd_pruebas))
-    atender_con_el_rol_de_la_app(app.state.motor)
-    yield app
-    await app.state.motor.dispose()
+async def crear_app_de_pruebas(url_bd_pruebas: str) -> AsyncIterator[Callable[..., FastAPI]]:
+    creadas: list[FastAPI] = []
+
+    def crear(**ajustes: Any) -> FastAPI:
+        app = crear_app(Configuracion(_env_file=None, url_bd=url_bd_pruebas, **ajustes))
+        atender_con_el_rol_de_la_app(app.state.motor)
+        creadas.append(app)
+        return app
+
+    yield crear
+    for app in creadas:
+        await app.state.motor.dispose()
+
+
+@pytest.fixture
+def app(crear_app_de_pruebas: Callable[..., FastAPI]) -> FastAPI:
+    return crear_app_de_pruebas()
 
 
 @pytest.fixture

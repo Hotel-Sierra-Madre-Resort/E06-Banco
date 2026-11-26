@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Annotated
@@ -192,6 +194,38 @@ async def test_si_tambien_falla_el_registro_de_la_r05_responde_503_sin_dejar_ras
     assert await contar(motor, "transaccion") == 0
     assert await saldo(motor, MARIANA) == Decimal("20000.00")
     assert await saldo(motor, HOTEL) == Decimal("0.00")
+
+
+# --- timeouts de la BD ---
+
+
+async def test_la_app_usa_timeouts_de_5_y_10_segundos_por_defecto(app):
+    async with app.state.fabrica_sesiones() as sesion:
+        assert await sesion.scalar(text("SHOW lock_timeout")) == "5s"
+        assert await sesion.scalar(text("SHOW statement_timeout")) == "10s"
+
+
+async def test_cuenta_bloqueada_mas_que_el_timeout_termina_en_r05_sin_tocar_saldos(
+    crear_app_de_pruebas, motor, cuentas_del_pr8
+):
+    app = crear_app_de_pruebas(timeout_bloqueo_ms=300)
+    async with cliente_que_valida_el_contrato(app) as cliente:
+        async with motor.connect() as retiene_mariana:
+            await retiene_mariana.execute(
+                text("SELECT 1 FROM cuenta WHERE numero_cuenta = :n FOR UPDATE"), {"n": MARIANA}
+            )
+            inicio = time.monotonic()
+            # Si el timeout no se aplica, la espera no termina: mejor fallar que colgar la suite.
+            bloqueada = await asyncio.wait_for(enviar(cliente, solicitud()), timeout=5)
+            espera = time.monotonic() - inicio
+            saldos = (await saldo(motor, MARIANA), await saldo(motor, HOTEL))
+            await retiene_mariana.rollback()
+        liberada = await enviar(cliente, solicitud(folio_solicitud="RES-2026-000002"))
+
+    assert bloqueada.json()["codigo_rechazo"] == "R05"
+    assert espera < 2
+    assert saldos == (Decimal("20000.00"), Decimal("0.00"))
+    assert liberada.json()["estatus"] == "APROBADA"
 
 
 # --- 503 con la BD caída ---
