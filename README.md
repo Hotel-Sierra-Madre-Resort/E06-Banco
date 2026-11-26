@@ -1,1 +1,124 @@
 # E06-Banco
+
+Microservicio del Banco (Equipo 6 · BCO) para el proyecto Hotel Resort Sierra Madre, de la materia Desarrollo de Software Distribuido II (TecNM Hermosillo). Atiende el proceso PR06B, *Procesamiento de Transacciones Bancarias*.
+
+Los demás sistemas del hotel (RES, VST, VGS, SRE, SPA, GEE, GJA y CIO) le envían una solicitud de transferencia y reciben el comprobante en la misma respuesta.
+
+## Cómo funciona
+
+Hay un solo endpoint de negocio: `POST /api/transacciones`.
+
+- El cuerpo es la solicitud de transferencia, **SolTransf (8)**, y la respuesta es el comprobante, **EdoTransf (9)**.
+- El tipo de operación sale de `cuenta_destino`:
+  - si es distinta de la cuenta de origen, es TRANSFERENCIA;
+  - si es igual, es DEPOSITO;
+  - si viene vacía, nula o no viene, es RETIRO.
+- Si llega de nuevo un `folio_solicitud` que ya se procesó, se devuelve el comprobante original y no se vuelve a procesar.
+
+Toda solicitud que se pueda leer como JSON responde **200**, ya sea aprobada o rechazada. Si se rechaza, el comprobante trae uno de estos códigos:
+
+| Código | Motivo |
+|---|---|
+| R01 | La cuenta de origen no existe o está inactiva |
+| R02 | La cuenta de destino no existe o está inactiva |
+| R03 | Fondos insuficientes |
+| R04 | El titular no coincide con el de la cuenta de origen |
+| R05 | Error técnico al aplicar los movimientos; se revierte todo |
+| R06 | Solicitud incompleta o importe menor o igual a 0 |
+
+Solo hay dos respuestas de error:
+
+- `400 JSON_INVALIDO`: el cuerpo no es un objeto JSON. No se registra nada.
+- `503 SERVICIO_NO_DISPONIBLE`: la base de datos no está disponible ni siquiera para registrar la R05.
+
+El contrato completo, con esquemas y ejemplos, está en `/docs`.
+
+## Levantarlo en local
+
+Necesitas Docker con Docker Compose.
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose exec api python -m app.semilla
+```
+
+Después abre http://localhost:8080/docs.
+
+- Al arrancar, la API aplica las migraciones de la base de datos.
+- La semilla carga cuentas de prueba. Puedes ejecutarla más de una vez: no duplica cuentas ni cambia saldos.
+- Si el puerto 8080 está ocupado, cambia `PUERTO_LOCAL` en `.env`.
+
+Para probarlo rápido:
+
+```bash
+curl -X POST http://localhost:8080/api/transacciones \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "folio_solicitud": "RES-2026-000001",
+    "sistema_solicitante": "RES",
+    "fecha_hora": "2026-11-15T09:04:12-07:00",
+    "cuenta_origen": "3514126802",
+    "cuenta_destino": "8103021410",
+    "titular_origen": "Mariana Salcido Ruiz",
+    "importe": 16650.00,
+    "concepto": "Pago reservación SMR-2026-00142"
+  }'
+```
+
+Con la semilla cargada, esa transferencia se aprueba. Si cambias la cuenta de origen a `7448067658` y el titular a `Luis Fernando Arce Molina`, con un importe de 3800.00 la respuesta es R03.
+
+## Cuentas de prueba
+
+La semilla crea 28 cuentas:
+
+- Las de los ejemplos del Pr8:
+  - `3514126802`, de Mariana Salcido Ruiz;
+  - `7448067658`, de Luis Fernando Arce Molina, con saldo bajo;
+  - `8103021410`, la cuenta comercial del hotel.
+- Por cada sistema, tres cuentas:
+  - una cuenta comercial que recibe los pagos;
+  - una cuenta de cliente con fondos;
+  - otra cuenta de cliente con saldo bajo, para probar R03.
+- Una cuenta inactiva, `3514126810`, para probar R01 y R02.
+
+Los titulares de las cuentas de cada equipo todavía aparecen como `Titular pendiente <SISTEMA> <n>`. Los números de cuenta exactos están en `app/semilla.py`.
+
+## Desarrollo y pruebas
+
+Requisitos: Python 3.15 y [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check .
+uv run pytest
+```
+
+Las pruebas de integración usan el Postgres del stack local, así que antes tiene que estar corriendo con `docker compose up -d`. Se conectan a la base indicada en `URL_BD_PRUEBAS`, cuyo nombre tiene que terminar en `_pruebas`.
+
+**Esa base se borra y se vuelve a crear en cada ejecución.** Para correr solo las pruebas que no necesitan base de datos:
+
+```bash
+uv run pytest tests/unitarias
+```
+
+## Estructura
+
+```
+app/
+  api/           endpoint HTTP
+  servicios/     reglas R01–R06 y flujo de la transacción
+  repositorios/  acceso a cuentas y transacciones
+  esquemas.py    SolTransf, EdoTransf y Error
+  semilla.py     cuentas de prueba
+alembic/         migraciones
+nginx/           proxy local
+tests/           pruebas unitarias y de integración
+```
+
+## Estado
+
+Ya está terminada la primera fase: el servicio de la API, que corre en local. Lo que sigue:
+
+- **Fase 2:** CI/CD y despliegue en `https://banco-smr.kodicx.dev`, con pruebas de interconectividad en Postman.
+- **Fase 3:** consulta de transacciones, bitácora y autenticación, junto con los demás equipos.
