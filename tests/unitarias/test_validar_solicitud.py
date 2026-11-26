@@ -261,7 +261,16 @@ def test_fecha_hora_se_guarda_sin_zona_en_hora_de_hermosillo(enviada, en_hermosi
 
 
 @pytest.mark.parametrize(
-    "fecha_hora", ["2026-11-15", "15/11/2026 09:04", "2026-13-15T09:04:12", "hoy", 1763222652]
+    "fecha_hora",
+    [
+        "2026-11-15",
+        "15/11/2026 09:04",
+        "2026-13-15T09:04:12",
+        "hoy",
+        1763222652,
+        "0001-01-01T00:00:00+14:00",
+        "9999-12-31T23:59:59-12:00",
+    ],
 )
 def test_fecha_hora_invalida_es_r06_y_no_se_captura(fecha_hora):
     validada = validar_solicitud(solicitud(fecha_hora=fecha_hora))
@@ -321,6 +330,20 @@ def test_nan_del_json_es_r06():
     validada = validar_solicitud(json.loads(cuerpo, parse_float=Decimal))
 
     assert validada.campos_invalidos == {"importe"}
+
+
+# --- textos que Postgres no puede guardar ---
+
+
+@pytest.mark.parametrize("texto", ["Pago\x00x", "Pago\ud800"], ids=["nul", "surrogate"])
+@pytest.mark.parametrize(
+    "campo", ["folio_solicitud", "cuenta_origen", "cuenta_destino", "titular_origen", "concepto"]
+)
+def test_texto_no_almacenable_es_r06_y_no_se_captura(campo, texto):
+    validada = validar_solicitud(solicitud(**{campo: texto}))
+
+    assert campo in validada.campos_invalidos
+    assert getattr(validada, campo) is None
 
 
 # --- titular_origen y concepto ---

@@ -87,8 +87,21 @@ def evaluar_cuentas(
     return None
 
 
+def es_almacenable(texto: str) -> bool:
+    # Postgres no admite NUL ni surrogates sueltos, aunque JSON sí los permite.
+    if "\x00" in texto:
+        return False
+    try:
+        texto.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def capturar_texto(valor: object, largo_maximo: int) -> str | None:
-    return valor if isinstance(valor, str) and len(valor) <= largo_maximo else None
+    if isinstance(valor, str) and len(valor) <= largo_maximo and es_almacenable(valor):
+        return valor
+    return None
 
 
 def capturar_sistema(valor: object) -> SistemaSolicitante | None:
@@ -102,10 +115,10 @@ def capturar_fecha_hora(valor: object) -> datetime | None:
         return None
     try:
         fecha_hora = datetime.fromisoformat(valor)
-    except ValueError:
+        if fecha_hora.tzinfo is not None:
+            fecha_hora = fecha_hora.astimezone(ZONA_HORARIA)
+    except ValueError, OverflowError:
         return None
-    if fecha_hora.tzinfo is not None:
-        fecha_hora = fecha_hora.astimezone(ZONA_HORARIA)
     return fecha_hora.replace(tzinfo=None)
 
 
