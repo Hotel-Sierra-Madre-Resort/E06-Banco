@@ -110,7 +110,7 @@ def test_ignora_campos_desconocidos():
     assert validar_solicitud(solicitud(campo_extra="x")).rechazo is None
 
 
-# --- folio_solicitud y D6 ---
+# --- folio_solicitud y su prefijo ---
 
 
 @pytest.mark.parametrize(
@@ -209,7 +209,7 @@ def test_cuenta_destino_mal_formada_es_r06(destino):
     assert validada.campos_invalidos == {"cuenta_destino"}
 
 
-# --- fecha_hora (D7) ---
+# --- fecha_hora ---
 
 
 @pytest.mark.parametrize(
@@ -241,7 +241,7 @@ def test_fecha_hora_invalida_es_r06_y_no_se_captura(fecha_hora):
     assert validada.fecha_hora_solicitud is None
 
 
-# --- importe (D12) ---
+# --- importe ---
 
 
 @pytest.mark.parametrize(

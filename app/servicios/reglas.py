@@ -68,13 +68,13 @@ def es_cuenta(valor: str | None) -> bool:
 
 
 def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
-    """Captura lo que cabe en cada columna (D3) y señala los campos que producen R06."""
+    """Captura lo que cabe en cada columna y señala los campos que producen R06."""
     folio = capturar_texto(datos.get("folio_solicitud"), 20)
     sistema = capturar_sistema(datos.get("sistema_solicitante"))
     fecha_hora = capturar_fecha_hora(datos.get("fecha_hora"))
     origen = capturar_texto(datos.get("cuenta_origen"), 10)
-    destino_enviado = datos.get("cuenta_destino")
-    destino = capturar_texto(destino_enviado, 10) or None
+    destino_ausente = datos.get("cuenta_destino") in (None, "")
+    destino = capturar_texto(datos.get("cuenta_destino"), 10) or None
     titular = capturar_texto(datos.get("titular_origen"), 120)
     importe = capturar_importe(datos.get("importe"))
     concepto = capturar_texto(datos.get("concepto"), 100)
@@ -88,7 +88,7 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
         invalidos.add("fecha_hora")
     if not es_cuenta(origen):
         invalidos.add("cuenta_origen")
-    if destino_enviado not in (None, "") and not es_cuenta(destino):
+    if not destino_ausente and not es_cuenta(destino):
         invalidos.add("cuenta_destino")
     if not (titular and titular.strip()):
         invalidos.add("titular_origen")
