@@ -1,0 +1,30 @@
+# --- Agente (Claude Code) ---
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.mcp.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Entornos ---
+.venv/
+.env
+.env.*
+!.env.example
+
+# --- Herramientas ---
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Editores / SO ---
+.vscode/
+.idea/
+.DS_Store
