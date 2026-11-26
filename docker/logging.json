@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "estandar": {
+      "format": "%(asctime)s %(levelname)s %(name)s: %(message)s",
+      "datefmt": "%Y-%m-%dT%H:%M:%S%z"
+    },
+    "accesos": {
+      "()": "uvicorn.logging.AccessFormatter",
+      "fmt": "%(asctime)s %(levelname)s %(name)s: %(client_addr)s - \"%(request_line)s\" %(status_code)s",
+      "datefmt": "%Y-%m-%dT%H:%M:%S%z",
+      "use_colors": false
+    }
+  },
+  "handlers": {
+    "errores": {
+      "class": "logging.StreamHandler",
+      "formatter": "estandar",
+      "stream": "ext://sys.stderr"
+    },
+    "accesos": {
+      "class": "logging.StreamHandler",
+      "formatter": "accesos",
+      "stream": "ext://sys.stdout"
+    }
+  },
+  "loggers": {
+    "uvicorn": {"handlers": ["errores"], "level": "INFO", "propagate": false},
+    "uvicorn.error": {"level": "INFO"},
+    "uvicorn.access": {"handlers": ["accesos"], "level": "INFO", "propagate": false}
+  },
+  "root": {"handlers": ["errores"], "level": "INFO"}
+}

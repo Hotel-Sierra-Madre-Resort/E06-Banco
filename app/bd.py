@@ -10,8 +10,19 @@ from sqlalchemy.ext.asyncio import (
 )
 
 
-def crear_motor(url_bd: SecretStr) -> AsyncEngine:
-    return create_async_engine(url_bd.get_secret_value(), pool_pre_ping=True)
+def crear_motor(
+    url_bd: SecretStr, timeout_bloqueo_ms: int, timeout_consulta_ms: int
+) -> AsyncEngine:
+    # Sin límite, una cuenta bloqueada colgaría la solicitud; al vencer, termina en R05.
+    timeouts = {
+        "lock_timeout": str(timeout_bloqueo_ms),
+        "statement_timeout": str(timeout_consulta_ms),
+    }
+    return create_async_engine(
+        url_bd.get_secret_value(),
+        pool_pre_ping=True,
+        connect_args={"server_settings": timeouts},
+    )
 
 
 def crear_fabrica_sesiones(motor: AsyncEngine) -> async_sessionmaker[AsyncSession]:

@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: Lint y pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: banco
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: banco
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U banco -d banco"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Los tests borran y recrean esta base; las migraciones crean banco_app en el servidor.
+      URL_BD_PRUEBAS: postgresql+asyncpg://banco:ci@127.0.0.1:5432/banco_pruebas
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          python-version: "3.15"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  nginx:
+    name: Configuración de nginx
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: nginx -t de local y de producción (Compose)
+        run: |
+          for configuracion in local produccion; do
+            docker run --rm \
+              -v "$PWD/nginx/$configuracion.conf:/etc/nginx/conf.d/default.conf:ro" \
+              -v "$PWD/nginx/proxy-api.conf:/etc/nginx/proxy-api.conf:ro" \
+              nginx:1.30-alpine nginx -t
+          done
+      - name: Certificado autofirmado y opciones TLS como las de certbot
+        run: |
+          mkdir -p letsencrypt/live/banco-smr.kodicx.dev
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=banco-smr.kodicx.dev" \
+            -keyout letsencrypt/live/banco-smr.kodicx.dev/privkey.pem \
+            -out letsencrypt/live/banco-smr.kodicx.dev/fullchain.pem
+          printf 'ssl_protocols TLSv1.2 TLSv1.3;\nssl_prefer_server_ciphers off;\n' \
+            > letsencrypt/options-ssl-nginx.conf
+      - name: nginx -t del sitio del VPS
+        run: |
+          docker run --rm \
+            -v "$PWD/nginx/vps/banco-smr.kodicx.dev.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$PWD/letsencrypt:/etc/letsencrypt:ro" \
+            nginx:1.30-alpine nginx -t

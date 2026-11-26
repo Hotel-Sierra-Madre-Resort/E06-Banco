@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dominio import formatear_folio_operacion
-from app.modelos import Movimiento, Transaccion, folio_operacion_seq
+from app.dominio import formatear_folio_operacion, secuencia_de_folios
+from app.modelos import Movimiento, Transaccion
 
 
 class FolioSolicitudRepetido(Exception):
@@ -31,7 +31,10 @@ class RepositorioTransacciones:
         return (await self.sesion.scalars(por_folio_solicitud(folio_solicitud))).one()
 
     async def reservar_folio_operacion(self, fecha_hora: datetime) -> str:
-        numero = await self.sesion.scalar(folio_operacion_seq.next_value())
+        numero = await self.sesion.scalar(
+            text("SELECT nextval(CAST(:secuencia AS regclass))"),
+            {"secuencia": secuencia_de_folios(fecha_hora.year)},
+        )
         return formatear_folio_operacion(fecha_hora.year, numero)
 
     async def registrar(self, transaccion: Transaccion, movimientos: list[Movimiento]) -> None:

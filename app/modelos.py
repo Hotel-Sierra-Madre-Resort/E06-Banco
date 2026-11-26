@@ -11,7 +11,6 @@ from sqlalchemy import (
     Identity,
     Numeric,
     PrimaryKeyConstraint,
-    Sequence,
     String,
     UniqueConstraint,
 )
@@ -34,9 +33,6 @@ def valor_en(columna: str, valores: type[StrEnum]) -> str:
 
 class Base(DeclarativeBase):
     pass
-
-
-folio_operacion_seq = Sequence("folio_operacion_seq", maxvalue=999_999, metadata=Base.metadata)
 
 
 class Cliente(Base):

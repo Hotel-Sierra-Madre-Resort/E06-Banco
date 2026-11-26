@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import delete, exists
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -62,36 +63,110 @@ CLIENTES_DEL_PR8 = [
     ),
 ]
 
-# Por sistema: (receptora COMERCIAL, GENERAL con fondos, GENERAL con saldo bajo para R03).
-CUENTAS_POR_SISTEMA = {
-    SistemaSolicitante.RES: ("2047391856", "6620318475", "4185092736"),
-    SistemaSolicitante.VST: ("5520190034", "1193833789", "3307518264"),
-    SistemaSolicitante.VGS: ("7731045829", "2290463718", "9046271385"),
-    SistemaSolicitante.SRE: ("4418720593", "8853016247", "1672938450"),
-    SistemaSolicitante.SPA: ("6094582731", "3729104658", "5381627049"),
-    SistemaSolicitante.GEE: ("9217463805", "4560281937", "7108354926"),
-    SistemaSolicitante.GJA: ("1846093572", "6375920481", "2953817604"),
-    SistemaSolicitante.CIO: ("8402736195", "5168049327", "3691524087"),
-}
+
+@dataclass(frozen=True)
+class SistemaSemilla:
+    """Cuentas de un sistema solicitante: la receptora del área y dos del líder del equipo."""
+
+    sistema: SistemaSolicitante
+    lider: str
+    area: str
+    receptora: str
+    con_fondos: str
+    saldo_bajo: str
 
 
-def clientes_del_sistema(sistema: SistemaSolicitante) -> list[ClienteSemilla]:
-    receptora, con_fondos, saldo_bajo = CUENTAS_POR_SISTEMA[sistema]
-    cuentas = [
-        (TipoCliente.COMERCIAL, CuentaSemilla(receptora, SIN_SALDO)),
-        (TipoCliente.GENERAL, CuentaSemilla(con_fondos, CON_FONDOS)),
-        (TipoCliente.GENERAL, CuentaSemilla(saldo_bajo, SALDO_BAJO)),
-    ]
+SISTEMAS = [
+    SistemaSemilla(
+        SistemaSolicitante.RES,
+        "Ángel Antonio Apáez Acuña",
+        "Gestión de Reservas (RES)",
+        receptora="2047391856",
+        con_fondos="6620318475",
+        saldo_bajo="4185092736",
+    ),
+    SistemaSemilla(
+        SistemaSolicitante.VST,
+        "Héctor Alberto Ramos Parra",
+        "Venta de Servicios Turísticos (VST)",
+        receptora="5520190034",
+        con_fondos="1193833789",
+        saldo_bajo="3307518264",
+    ),
+    SistemaSemilla(
+        SistemaSolicitante.VGS,
+        "Jose Fernando Molinares Rosas",
+        "Venta y Gestión de Souvenirs (VGS)",
+        receptora="7731045829",
+        con_fondos="2290463718",
+        saldo_bajo="9046271385",
+    ),
+    SistemaSemilla(
+        SistemaSolicitante.SRE,
+        "Jesús Ángel Flores Brockman",
+        "Servicio de Restaurante (SRE)",
+        receptora="4418720593",
+        con_fondos="8853016247",
+        saldo_bajo="1672938450",
+    ),
+    SistemaSemilla(
+        SistemaSolicitante.SPA,
+        "Juan Ramón Molinares Gutiérrez",
+        "Gestión de Spa (SPA)",
+        receptora="6094582731",
+        con_fondos="3729104658",
+        saldo_bajo="5381627049",
+    ),
+    SistemaSemilla(
+        SistemaSolicitante.GEE,
+        "Marte López",
+        "Gestión y Ejecución de Eventos (GEE)",
+        receptora="9217463805",
+        con_fondos="4560281937",
+        saldo_bajo="7108354926",
+    ),
+    SistemaSemilla(
+        SistemaSolicitante.GJA,
+        "Cristian Jair Alcantar Cienfuegos",
+        "Gestión de Juegos y Apuestas del Casino (GJA)",
+        receptora="1846093572",
+        con_fondos="6375920481",
+        saldo_bajo="2953817604",
+    ),
+    SistemaSemilla(
+        SistemaSolicitante.CIO,
+        "Fernando Symonds Ortiz",
+        "Servicio de Recepción (CIO)",
+        receptora="8402736195",
+        con_fondos="5168049327",
+        saldo_bajo="3691524087",
+    ),
+]
+
+
+def clientes_del_sistema(sistema: SistemaSemilla) -> list[ClienteSemilla]:
+    clave = sistema.sistema
     return [
         ClienteSemilla(
-            f"FIC{sistema}{n:07d}", f"Titular pendiente {sistema} {n}", tipo_cliente, [cuenta]
-        )
-        for n, (tipo_cliente, cuenta) in enumerate(cuentas, start=1)
+            f"FIC{clave}0000001",
+            sistema.area,
+            TipoCliente.COMERCIAL,
+            [CuentaSemilla(sistema.receptora, SIN_SALDO)],
+        ),
+        ClienteSemilla(
+            f"FIC{clave}0000002",
+            sistema.lider,
+            TipoCliente.GENERAL,
+            [
+                CuentaSemilla(sistema.con_fondos, CON_FONDOS),
+                CuentaSemilla(sistema.saldo_bajo, SALDO_BAJO),
+            ],
+        ),
     ]
 
 
 CLIENTES = CLIENTES_DEL_PR8 + [
-    cliente for sistema in SistemaSolicitante for cliente in clientes_del_sistema(sistema)
+    cliente for sistema in SISTEMAS for cliente in clientes_del_sistema(sistema)
 ]
 
 
@@ -120,16 +195,34 @@ async def guardar_cuenta(conexion: AsyncConnection, cuenta: CuentaSemilla, id_cl
     await conexion.execute(consulta.on_conflict_do_update(constraint="pk_cuenta", set_=datos))
 
 
+async def borrar_clientes_que_ya_no_estan_en_la_semilla(conexion: AsyncConnection) -> None:
+    # Al cambiar la semilla, un cliente suyo (RFC "FIC…") puede quedarse sin cuentas,
+    # como los "Titular pendiente" cuando las cuentas pasaron al líder del equipo.
+    await conexion.execute(
+        delete(Cliente).where(
+            Cliente.rfc.like("FIC%"),
+            Cliente.rfc.not_in([cliente.rfc for cliente in CLIENTES]),
+            ~exists().where(Cuenta.id_cliente == Cliente.id_cliente),
+        )
+    )
+
+
 async def cargar_semilla(motor: AsyncEngine) -> None:
     async with motor.begin() as conexion:
         for cliente in CLIENTES:
             id_cliente = await guardar_cliente(conexion, cliente)
             for cuenta in cliente.cuentas:
                 await guardar_cuenta(conexion, cuenta, id_cliente)
+        await borrar_clientes_que_ya_no_estan_en_la_semilla(conexion)
 
 
 async def main() -> None:
-    motor = crear_motor(obtener_configuracion().url_bd)
+    configuracion = obtener_configuracion()
+    motor = crear_motor(
+        configuracion.url_de_propietario(),
+        configuracion.timeout_bloqueo_ms,
+        configuracion.timeout_consulta_ms,
+    )
     try:
         await cargar_semilla(motor)
     finally:

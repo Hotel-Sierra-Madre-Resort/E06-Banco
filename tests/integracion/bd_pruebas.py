@@ -41,4 +41,8 @@ async def vaciar_tablas(url: str) -> None:
     exigir_base_de_pruebas(url)
     async with conectar(url) as conexion:
         await conexion.execute(f"TRUNCATE {TABLAS_DE_DATOS} RESTART IDENTITY")
-        await conexion.execute("ALTER SEQUENCE folio_operacion_seq RESTART")
+        secuencias = await conexion.fetch(
+            "SELECT sequencename FROM pg_sequences WHERE sequencename LIKE 'folio_operacion%'"
+        )
+        for (secuencia,) in secuencias:
+            await conexion.execute(f'ALTER SEQUENCE "{secuencia}" RESTART')

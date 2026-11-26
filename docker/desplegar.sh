@@ -1,0 +1,28 @@
+#!/bin/sh
+# Despliega el commit que ya está en el checkout de /opt/E06-Banco. Lo ejecuta el workflow
+# Despliegue por SSH; también sirve a mano para diagnosticar. Repetirlo no cambia nada.
+set -eu
+
+COMPOSE="docker compose -f compose.yaml -f compose.prod.yaml"
+URL_INTERNA="${URL_INTERNA:-http://127.0.0.1:8090/openapi.json}"
+URL_PUBLICA="${URL_PUBLICA:-https://banco-smr.kodicx.dev/openapi.json}"
+
+esperar() {
+    for _ in $(seq 1 30); do
+        if curl -fs -o /dev/null "$1"; then
+            return 0
+        fi
+        sleep 2
+    done
+    echo "No respondió en 60 s: $1" >&2
+    return 1
+}
+
+$COMPOSE up -d --build --remove-orphans
+
+# La API aplica las migraciones al arrancar: la semilla espera a que responda.
+esperar "$URL_INTERNA"
+$COMPOSE exec -T api python -m app.semilla
+
+esperar "$URL_PUBLICA"
+echo "Desplegado $(git rev-parse --short HEAD)"

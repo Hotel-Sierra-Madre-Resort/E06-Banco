@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import SecretStr, field_validator
+from pydantic import PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -11,14 +11,23 @@ class Configuracion(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     url_bd: SecretStr
+    url_bd_propietario: SecretStr | None = None
     origenes_cors: Annotated[list[str], NoDecode] = []
+    timeout_bloqueo_ms: PositiveInt = 5000
+    timeout_consulta_ms: PositiveInt = 10000
 
-    @field_validator("url_bd")
+    @field_validator("url_bd", "url_bd_propietario")
     @classmethod
-    def exigir_driver_asyncpg(cls, valor: SecretStr) -> SecretStr:
-        if not valor.get_secret_value().startswith("postgresql+asyncpg://"):
-            raise ValueError("url_bd debe usar el driver async: postgresql+asyncpg://...")
+    def exigir_driver_asyncpg(cls, valor: SecretStr | None) -> SecretStr | None:
+        if valor is not None and not valor.get_secret_value().startswith("postgresql+asyncpg://"):
+            raise ValueError("La URL de la BD debe usar el driver async: postgresql+asyncpg://...")
         return valor
+
+    def url_de_propietario(self) -> SecretStr:
+        """URL del rol dueño del esquema, que solo usan las migraciones y la semilla."""
+        if self.url_bd_propietario is None:
+            raise ValueError("Falta URL_BD_PROPIETARIO: las migraciones y la semilla la necesitan.")
+        return self.url_bd_propietario
 
     @field_validator("origenes_cors", mode="before")
     @classmethod

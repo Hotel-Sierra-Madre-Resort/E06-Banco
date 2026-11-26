@@ -1,15 +1,23 @@
-import re
 from decimal import Decimal
 
 from sqlalchemy import text
 
-from app.dominio import SistemaSolicitante
 from app.esquemas import EJEMPLOS_SOLTRANSF
-from app.semilla import CUENTAS_POR_SISTEMA, cargar_semilla
+from app.semilla import SISTEMAS, cargar_semilla
 from tests.integracion.datos import MARIANA, contar, enviar, saldo
 
 NOMBRES_DEL_PR8 = {"Mariana Salcido Ruiz", "Luis Fernando Arce Molina", "Hotel Resort Sierra Madre"}
-MARCADOR = re.compile(rf"Titular pendiente ({'|'.join(SistemaSolicitante)}) [0-9]+")
+# Líderes de los 8 equipos que se conectan con el Banco y nombres de sus áreas.
+TITULARES_POR_SISTEMA = {
+    "RES": ("Ángel Antonio Apáez Acuña", "Gestión de Reservas (RES)"),
+    "VST": ("Héctor Alberto Ramos Parra", "Venta de Servicios Turísticos (VST)"),
+    "VGS": ("Jose Fernando Molinares Rosas", "Venta y Gestión de Souvenirs (VGS)"),
+    "SRE": ("Jesús Ángel Flores Brockman", "Servicio de Restaurante (SRE)"),
+    "SPA": ("Juan Ramón Molinares Gutiérrez", "Gestión de Spa (SPA)"),
+    "GEE": ("Marte López", "Gestión y Ejecución de Eventos (GEE)"),
+    "GJA": ("Cristian Jair Alcantar Cienfuegos", "Gestión de Juegos y Apuestas del Casino (GJA)"),
+    "CIO": ("Fernando Symonds Ortiz", "Servicio de Recepción (CIO)"),
+}
 
 
 async def consultar(motor, sql: str) -> list:
@@ -36,18 +44,69 @@ async def test_cargarla_dos_veces_no_duplica_ni_cambia_saldos(motor):
     assert await saldo(motor, MARIANA) == Decimal("1.00")
 
 
-async def test_cada_sistema_tiene_una_comercial_y_dos_generales(motor):
+async def insertar_cliente(motor, rfc: str, nombre: str) -> int:
+    async with motor.begin() as conexion:
+        return await conexion.scalar(
+            text(
+                "INSERT INTO cliente (nombre, tipo_cliente, rfc, correo) "
+                "VALUES (:nombre, 'GENERAL', :rfc, 'x@example.com') RETURNING id_cliente"
+            ),
+            {"nombre": nombre, "rfc": rfc},
+        )
+
+
+async def insertar_cuenta(motor, numero: str, id_cliente: int, saldo: str) -> None:
+    async with motor.begin() as conexion:
+        await conexion.execute(
+            text(
+                "INSERT INTO cuenta (numero_cuenta, id_cliente, saldo, fecha_apertura) "
+                "VALUES (:numero, :id_cliente, :saldo, '2026-01-01')"
+            ),
+            {"numero": numero, "id_cliente": id_cliente, "saldo": Decimal(saldo)},
+        )
+
+
+async def titulares_por_cuenta(motor) -> dict[str, tuple[int, str, str]]:
+    filas = await consultar(
+        motor,
+        "SELECT numero_cuenta, id_cliente, nombre, tipo_cliente "
+        "FROM cuenta JOIN cliente USING (id_cliente)",
+    )
+    return {numero: (id_cliente, nombre, tipo) for numero, id_cliente, nombre, tipo in filas}
+
+
+async def test_cada_sistema_tiene_su_comercial_a_nombre_del_area_y_dos_generales_del_lider(motor):
     await cargar_semilla(motor)
 
-    tipo_por_cuenta = dict(
-        await consultar(
-            motor,
-            "SELECT numero_cuenta, tipo_cliente FROM cuenta JOIN cliente USING (id_cliente)",
-        )
+    titulares = await titulares_por_cuenta(motor)
+    for sistema in SISTEMAS:
+        lider, area = TITULARES_POR_SISTEMA[sistema.sistema]
+        id_fondos, *_ = titulares[sistema.con_fondos]
+        id_bajo, *_ = titulares[sistema.saldo_bajo]
+        assert titulares[sistema.receptora][1:] == (area, "COMERCIAL"), sistema.sistema
+        assert titulares[sistema.con_fondos][1:] == (lider, "GENERAL"), sistema.sistema
+        assert titulares[sistema.saldo_bajo][1:] == (lider, "GENERAL"), sistema.sistema
+        assert id_fondos == id_bajo, f"{sistema.sistema}: el líder debe ser un solo cliente"
+
+
+async def test_no_queda_ningun_titular_pendiente(motor):
+    await cargar_semilla(motor)
+
+    pendientes = await consultar(
+        motor, "SELECT nombre FROM cliente WHERE nombre LIKE 'Titular pendiente%'"
     )
-    for sistema, cuentas in CUENTAS_POR_SISTEMA.items():
-        tipos = [tipo_por_cuenta.get(numero) for numero in cuentas]
-        assert tipos == ["COMERCIAL", "GENERAL", "GENERAL"], sistema
+    assert pendientes == []
+
+
+async def test_cargarla_sobre_la_semilla_anterior_reasigna_cuentas_y_borra_los_marcadores(motor):
+    id_anterior = await insertar_cliente(motor, "FICRES0000003", "Titular pendiente RES 3")
+    await insertar_cuenta(motor, "4185092736", id_anterior, "77.00")
+
+    await cargar_semilla(motor)
+
+    assert (await titulares_por_cuenta(motor))["4185092736"][1] == "Ángel Antonio Apáez Acuña"
+    assert await saldo(motor, "4185092736") == Decimal("77.00")
+    assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'FICRES0000003'") == []
 
 
 async def test_cargarla_de_nuevo_restaura_el_nombre_del_cliente(motor):
@@ -77,12 +136,29 @@ async def test_incluye_una_cuenta_inactiva(motor):
     assert await consultar(motor, "SELECT 1 FROM cuenta WHERE estatus = 'INACTIVA'") == [(1,)]
 
 
-async def test_no_inventa_nombres_de_personas(motor):
+async def test_no_borra_clientes_sin_cuentas_que_no_son_de_la_semilla(motor):
+    await insertar_cliente(motor, "XAXX010101000", "Cliente dado de alta aparte")
+
+    await cargar_semilla(motor)
+
+    assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'XAXX010101000'") == [(1,)]
+
+
+async def test_no_borra_un_cliente_retirado_de_la_semilla_que_todavia_tiene_cuentas(motor):
+    id_retirado = await insertar_cliente(motor, "FICRES0000009", "Cliente retirado")
+    await insertar_cuenta(motor, "1234567890", id_retirado, "10.00")
+
+    await cargar_semilla(motor)
+
+    assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'FICRES0000009'") == [(1,)]
+
+
+async def test_solo_usa_nombres_del_pr8_de_los_lideres_y_de_las_areas(motor):
     await cargar_semilla(motor)
 
     nombres = {nombre for (nombre,) in await consultar(motor, "SELECT nombre FROM cliente")}
-    inventados = {n for n in nombres - NOMBRES_DEL_PR8 if not MARCADOR.fullmatch(n)}
-    assert inventados == set()
+    permitidos = NOMBRES_DEL_PR8 | {n for par in TITULARES_POR_SISTEMA.values() for n in par}
+    assert nombres == permitidos
 
 
 async def test_los_ejemplos_del_contrato_dan_aprobada_y_r03(motor, cliente):

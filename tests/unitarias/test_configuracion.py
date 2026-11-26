@@ -6,12 +6,13 @@ from pydantic import ValidationError
 from app.configuracion import Configuracion
 
 URL_VALIDA = "postgresql+asyncpg://usuario:clave@postgres:5432/banco"
+URL_PROPIETARIO = "postgresql+asyncpg://dueno:clave@postgres:5432/banco"
 RAIZ = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture(autouse=True)
 def entorno_limpio(monkeypatch):
-    for variable in ("URL_BD", "ORIGENES_CORS"):
+    for variable in ("URL_BD", "URL_BD_PROPIETARIO", "ORIGENES_CORS"):
         monkeypatch.delenv(variable, raising=False)
 
 
@@ -39,6 +40,31 @@ def test_no_expone_la_contrasena_de_la_bd():
     assert "clave" not in repr(configuracion)
 
 
+def test_lee_la_url_del_propietario_de_variable_de_entorno(monkeypatch):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv("URL_BD_PROPIETARIO", URL_PROPIETARIO)
+
+    configuracion = Configuracion(_env_file=None)
+
+    assert configuracion.url_de_propietario().get_secret_value() == URL_PROPIETARIO
+
+
+def test_pedir_la_url_del_propietario_sin_definirla_falla_con_error_claro():
+    configuracion = Configuracion(_env_file=None, url_bd=URL_VALIDA)
+
+    with pytest.raises(ValueError, match="URL_BD_PROPIETARIO"):
+        configuracion.url_de_propietario()
+
+
+def test_rechaza_url_del_propietario_sin_driver_asyncpg():
+    with pytest.raises(ValidationError, match="asyncpg"):
+        Configuracion(
+            _env_file=None,
+            url_bd=URL_VALIDA,
+            url_bd_propietario="postgresql://dueno:clave@postgres:5432/banco",
+        )
+
+
 def test_lee_origenes_cors_separados_por_coma(monkeypatch):
     monkeypatch.setenv("URL_BD", URL_VALIDA)
     monkeypatch.setenv("ORIGENES_CORS", "https://a.example, https://b.example")
@@ -63,5 +89,6 @@ def test_env_example_documenta_todas_las_variables():
         if "=" in linea and not linea.lstrip().startswith("#")
     }
 
-    esperadas = {campo.upper() for campo in Configuracion.model_fields} | {"URL_BD_PRUEBAS"}
+    otras = {"URL_BD_PRUEBAS", "POSTGRES_APP_PASSWORD"}
+    esperadas = {campo.upper() for campo in Configuracion.model_fields} | otras
     assert esperadas <= variables

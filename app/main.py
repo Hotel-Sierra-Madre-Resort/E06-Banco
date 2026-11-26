@@ -27,7 +27,9 @@ def crear_app(configuracion: Configuracion | None = None) -> FastAPI:
     configuracion = configuracion or obtener_configuracion()
 
     app = FastAPI(title=TITULO, version="1.0.0", description=DESCRIPCION, lifespan=ciclo_de_vida)
-    app.state.motor = crear_motor(configuracion.url_bd)
+    app.state.motor = crear_motor(
+        configuracion.url_bd, configuracion.timeout_bloqueo_ms, configuracion.timeout_consulta_ms
+    )
     app.state.fabrica_sesiones = crear_fabrica_sesiones(app.state.motor)
 
     if configuracion.origenes_cors:

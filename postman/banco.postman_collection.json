@@ -1,0 +1,562 @@
+{
+  "info": {
+    "name": "Banco E6 · BCO — POST /api/transacciones",
+    "description": "Pruebas de interconectividad del Banco (SolTransf 8 → EdoTransf 9). Usa las cuentas de la semilla del sistema RES; elige el entorno local o producción.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Cada solicitud lleva un folio nuevo para no chocar con la idempotencia entre corridas.",
+          "// El Banco solo valida el formato RES-AAAA-NNNNNN: los 10 dígitos son un contador del reloj.",
+          "const contador = Number(pm.collectionVariables.get('contador') || 0) + 1;",
+          "pm.collectionVariables.set('contador', contador);",
+          "const digitos = String((Date.now() + contador) % 1e10).padStart(10, '0');",
+          "pm.variables.set('folio', `RES-${digitos.slice(0, 4)}-${digitos.slice(4)}`);"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Transferencia aprobada",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('APROBADA (TRANSFERENCIA)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('APROBADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql(null);",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('TRANSFERENCIA');",
+              "});",
+              "pm.collectionVariables.set('folio_transferencia', respuesta.folio_solicitud);",
+              "pm.collectionVariables.set('folio_operacion_transferencia', respuesta.folio_operacion);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Cuenta del líder de RES con fondos → cuenta receptora del área.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Depósito aprobado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('APROBADA (DEPOSITO)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('APROBADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql(null);",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('DEPOSITO');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Destino igual al origen: depósito. Compensa el peso que salió en la transferencia.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"6620318475\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retiro aprobado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('APROBADA (RETIRO)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('APROBADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql(null);",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('RETIRO');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Sin cuenta destino: retiro.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": null,\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "R01 cuenta origen inactiva",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('RECHAZADA R01 (TRANSFERENCIA)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('RECHAZADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql('R01');",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('TRANSFERENCIA');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "La cuenta 3514126810 de la semilla está INACTIVA.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126810\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "R02 cuenta destino inactiva",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('RECHAZADA R02 (TRANSFERENCIA)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('RECHAZADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql('R02');",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('TRANSFERENCIA');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Transferencia hacia la cuenta inactiva.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"3514126810\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "R03 fondos insuficientes",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('RECHAZADA R03 (TRANSFERENCIA)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('RECHAZADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql('R03');",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('TRANSFERENCIA');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "La cuenta de saldo bajo de RES tiene 100.00.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"4185092736\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1000.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "R04 titular distinto",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('RECHAZADA R04 (TRANSFERENCIA)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('RECHAZADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql('R04');",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('TRANSFERENCIA');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "El titular no coincide con el de la cuenta origen.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Otra Persona\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "R05 error técnico al aplicar movimientos",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('RECHAZADA R05 (DEPOSITO)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('RECHAZADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql('R05');",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('DEPOSITO');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "El depósito desborda el saldo máximo de NUMERIC(12,2): se revierte y se registra R05.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"6620318475\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 9999999999.99,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "R06 importe negativo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('RECHAZADA R06 (TRANSFERENCIA)', () => {",
+              "    pm.expect(respuesta.estatus).to.eql('RECHAZADA');",
+              "    pm.expect(respuesta.codigo_rechazo).to.eql('R06');",
+              "    pm.expect(respuesta.tipo_operacion).to.eql('TRANSFERENCIA');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Importe menor o igual a 0.00.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": -1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Folio repetido devuelve el comprobante original",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('devuelve el mismo comprobante de la transferencia', () => {",
+              "    pm.expect(respuesta.folio_operacion).to.eql(pm.collectionVariables.get('folio_operacion_transferencia'));",
+              "    pm.expect(respuesta.estatus).to.eql('APROBADA');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Reenvía el folio de la transferencia aprobada: no se reprocesa.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio_transferencia}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    },
+    {
+      "name": "JSON inválido",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400 JSON_INVALIDO', () => {",
+              "    pm.response.to.have.status(400);",
+              "    pm.expect(pm.response.json().error).to.eql('JSON_INVALIDO');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Un cuerpo que no es un objeto JSON no se registra.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "esto no es JSON",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/transacciones",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "transacciones"
+          ]
+        }
+      }
+    }
+  ]
+}
