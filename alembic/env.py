@@ -15,7 +15,8 @@ config = context.config
 
 # Los tests pasan su propia URL; configparser interpreta "%".
 if not config.get_main_option("sqlalchemy.url"):
-    config.set_main_option("sqlalchemy.url", obtener_configuracion().url_bd.replace("%", "%%"))
+    url_bd = obtener_configuracion().url_bd.get_secret_value()
+    config.set_main_option("sqlalchemy.url", url_bd.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

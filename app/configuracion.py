@@ -1,23 +1,22 @@
 """Configuración del servicio"""
 
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Configuracion(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    url_bd: str
-    entorno: Literal["local", "produccion"] = "local"
+    url_bd: SecretStr
     origenes_cors: Annotated[list[str], NoDecode] = []
 
     @field_validator("url_bd")
     @classmethod
-    def exigir_driver_asyncpg(cls, valor: str) -> str:
-        if not valor.startswith("postgresql+asyncpg://"):
+    def exigir_driver_asyncpg(cls, valor: SecretStr) -> SecretStr:
+        if not valor.get_secret_value().startswith("postgresql+asyncpg://"):
             raise ValueError("url_bd debe usar el driver async: postgresql+asyncpg://...")
         return valor
 

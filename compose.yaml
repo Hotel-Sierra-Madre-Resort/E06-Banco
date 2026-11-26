@@ -20,7 +20,6 @@ services:
     build: .
     environment:
       URL_BD: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      ENTORNO: ${ENTORNO:-local}
       ORIGENES_CORS: ${ORIGENES_CORS:-}
       # Solo nginx alcanza a la API: no publica puertos.
       FORWARDED_ALLOW_IPS: "*"

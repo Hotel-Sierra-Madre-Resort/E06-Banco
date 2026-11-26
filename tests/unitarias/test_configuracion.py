@@ -11,7 +11,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(autouse=True)
 def entorno_limpio(monkeypatch):
-    for variable in ("URL_BD", "ENTORNO", "ORIGENES_CORS"):
+    for variable in ("URL_BD", "ORIGENES_CORS"):
         monkeypatch.delenv(variable, raising=False)
 
 
@@ -30,16 +30,13 @@ def test_lee_url_bd_de_variable_de_entorno(monkeypatch):
 
     configuracion = Configuracion(_env_file=None)
 
-    assert configuracion.url_bd == URL_VALIDA
+    assert configuracion.url_bd.get_secret_value() == URL_VALIDA
 
 
-def test_entorno_por_defecto_es_local():
-    assert Configuracion(_env_file=None, url_bd=URL_VALIDA).entorno == "local"
+def test_no_expone_la_contrasena_de_la_bd():
+    configuracion = Configuracion(_env_file=None, url_bd=URL_VALIDA)
 
-
-def test_rechaza_entorno_desconocido():
-    with pytest.raises(ValidationError, match="entorno"):
-        Configuracion(_env_file=None, url_bd=URL_VALIDA, entorno="staging")
+    assert "clave" not in repr(configuracion)
 
 
 def test_lee_origenes_cors_separados_por_coma(monkeypatch):

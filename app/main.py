@@ -16,7 +16,6 @@ def crear_app(configuracion: Configuracion | None = None) -> FastAPI:
     configuracion = configuracion or obtener_configuracion()
 
     app = FastAPI(title=TITULO, version="1.0.0", description=DESCRIPCION)
-    app.state.configuracion = configuracion
 
     if configuracion.origenes_cors:
         app.add_middleware(
