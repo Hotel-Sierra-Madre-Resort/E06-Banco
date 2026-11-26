@@ -44,6 +44,28 @@ async def test_cargarla_dos_veces_no_duplica_ni_cambia_saldos(motor):
     assert await saldo(motor, MARIANA) == Decimal("1.00")
 
 
+async def insertar_cliente(motor, rfc: str, nombre: str) -> int:
+    async with motor.begin() as conexion:
+        return await conexion.scalar(
+            text(
+                "INSERT INTO cliente (nombre, tipo_cliente, rfc, correo) "
+                "VALUES (:nombre, 'GENERAL', :rfc, 'x@example.com') RETURNING id_cliente"
+            ),
+            {"nombre": nombre, "rfc": rfc},
+        )
+
+
+async def insertar_cuenta(motor, numero: str, id_cliente: int, saldo: str) -> None:
+    async with motor.begin() as conexion:
+        await conexion.execute(
+            text(
+                "INSERT INTO cuenta (numero_cuenta, id_cliente, saldo, fecha_apertura) "
+                "VALUES (:numero, :id_cliente, :saldo, '2026-01-01')"
+            ),
+            {"numero": numero, "id_cliente": id_cliente, "saldo": Decimal(saldo)},
+        )
+
+
 async def titulares_por_cuenta(motor) -> dict[str, tuple[int, str, str]]:
     filas = await consultar(
         motor,
@@ -77,21 +99,8 @@ async def test_no_queda_ningun_titular_pendiente(motor):
 
 
 async def test_cargarla_sobre_la_semilla_anterior_reasigna_cuentas_y_borra_los_marcadores(motor):
-    async with motor.begin() as conexion:
-        id_anterior = await conexion.scalar(
-            text(
-                "INSERT INTO cliente (nombre, tipo_cliente, rfc, correo) VALUES "
-                "('Titular pendiente RES 3', 'GENERAL', 'FICRES0000003', 'x@example.com') "
-                "RETURNING id_cliente"
-            )
-        )
-        await conexion.execute(
-            text(
-                "INSERT INTO cuenta (numero_cuenta, id_cliente, saldo, fecha_apertura) "
-                "VALUES ('4185092736', :id, 77.00, '2026-01-01')"
-            ),
-            {"id": id_anterior},
-        )
+    id_anterior = await insertar_cliente(motor, "FICRES0000003", "Titular pendiente RES 3")
+    await insertar_cuenta(motor, "4185092736", id_anterior, "77.00")
 
     await cargar_semilla(motor)
 
@@ -127,17 +136,6 @@ async def test_incluye_una_cuenta_inactiva(motor):
     assert await consultar(motor, "SELECT 1 FROM cuenta WHERE estatus = 'INACTIVA'") == [(1,)]
 
 
-async def insertar_cliente(motor, rfc: str, nombre: str) -> int:
-    async with motor.begin() as conexion:
-        return await conexion.scalar(
-            text(
-                "INSERT INTO cliente (nombre, tipo_cliente, rfc, correo) "
-                "VALUES (:nombre, 'GENERAL', :rfc, 'x@example.com') RETURNING id_cliente"
-            ),
-            {"nombre": nombre, "rfc": rfc},
-        )
-
-
 async def test_no_borra_clientes_sin_cuentas_que_no_son_de_la_semilla(motor):
     await insertar_cliente(motor, "XAXX010101000", "Cliente dado de alta aparte")
 
@@ -148,14 +146,7 @@ async def test_no_borra_clientes_sin_cuentas_que_no_son_de_la_semilla(motor):
 
 async def test_no_borra_un_cliente_retirado_de_la_semilla_que_todavia_tiene_cuentas(motor):
     id_retirado = await insertar_cliente(motor, "FICRES0000009", "Cliente retirado")
-    async with motor.begin() as conexion:
-        await conexion.execute(
-            text(
-                "INSERT INTO cuenta (numero_cuenta, id_cliente, saldo, fecha_apertura) "
-                "VALUES ('1234567890', :id, 10.00, '2026-01-01')"
-            ),
-            {"id": id_retirado},
-        )
+    await insertar_cuenta(motor, "1234567890", id_retirado, "10.00")
 
     await cargar_semilla(motor)
 
