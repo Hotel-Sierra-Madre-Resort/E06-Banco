@@ -13,6 +13,7 @@ rechazar() {
     exit 1
 }
 
+# Con case y no con grep: grep compara línea por línea y dejaría pasar "SHA\ncomando".
 case "$SHA" in
     "" | *[!0-9a-f]*) rechazar "se esperaba un SHA de 40 caracteres hexadecimales" ;;
 esac

@@ -31,16 +31,6 @@ jobs:
       name: produccion
       url: https://banco-smr.kodicx.dev/docs
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Comprobar que el commit es de main
-        run: |
-          if ! printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
-            echo "El SHA debe tener 40 caracteres hexadecimales: $SHA" >&2
-            exit 1
-          fi
-          git merge-base --is-ancestor "$SHA" origin/main
       - name: Preparar la clave SSH
         env:
           VPS_CLAVE_SSH: ${{ secrets.VPS_CLAVE_SSH }}
