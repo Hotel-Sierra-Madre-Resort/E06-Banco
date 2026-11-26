@@ -92,17 +92,28 @@ def test_publica_edotransf_para_200_y_error_para_400_429_y_503_sin_422(documento
     assert esquema_de_respuesta(documento, 503) == esquema_de_componente("Error")
 
 
-def cuerpo_del_429_de_nginx(configuracion: Path) -> dict:
-    coincidencia = re.search(r"return 429 '(.+)';", configuracion.read_text(encoding="utf-8"))
-    assert coincidencia, f"{configuracion.name} no responde 429 con cuerpo"
+def cuerpo_que_responde_nginx(estatus: int) -> dict:
+    texto = (RAIZ / "nginx" / "proxy-api.conf").read_text(encoding="utf-8")
+    coincidencia = re.search(rf"return {estatus} '(.+)';", texto)
+    assert coincidencia, f"proxy-api.conf no responde {estatus} con cuerpo"
     return json.loads(coincidencia.group(1))
 
 
-def test_el_429_que_responde_nginx_valida_contra_error(documento):
-    cuerpo = cuerpo_del_429_de_nginx(RAIZ / "nginx" / "proxy-api.conf")
+@pytest.mark.parametrize(
+    ("estatus", "error"), [(429, "DEMASIADAS_SOLICITUDES"), (503, "SERVICIO_NO_DISPONIBLE")]
+)
+def test_lo_que_responde_nginx_por_su_cuenta_valida_contra_error(documento, estatus, error):
+    cuerpo = cuerpo_que_responde_nginx(estatus)
 
-    validador(documento, esquema_de_respuesta(documento, 429)).validate(cuerpo)
-    assert cuerpo["error"] == "DEMASIADAS_SOLICITUDES"
+    validador(documento, esquema_de_respuesta(documento, estatus)).validate(cuerpo)
+    assert cuerpo["error"] == error
+
+
+def test_nginx_responde_503_en_json_cuando_la_api_no_contesta_en_cada_ruta():
+    texto = (RAIZ / "nginx" / "proxy-api.conf").read_text(encoding="utf-8")
+
+    # Un location con su propio error_page no hereda los del server: van en cada uno.
+    assert texto.count("error_page 502 504 = @servicio_no_disponible;") == 2
 
 
 @pytest.mark.parametrize("configuracion", ["local.conf", "produccion.conf"])
