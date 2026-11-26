@@ -16,3 +16,7 @@ CLAUDE.local.md
 .claude
 compose*.yaml
 nginx
+guia
+mkdocs.yml
+build
+postman
