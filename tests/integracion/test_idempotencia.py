@@ -67,11 +67,11 @@ async def test_reenviar_un_rechazo_por_cuentas_devuelve_el_original(cliente, cue
     assert reenvio.text == original.text
 
 
-async def test_r06_con_cuenta_corta_se_reenvia_sin_relleno(cliente):
+async def test_r06_con_cuenta_corta_se_registra_y_se_reenvia_sin_la_cuenta(cliente):
     original = await enviar(cliente, solicitud(cuenta_origen="35141268"))
     reenvio = await enviar(cliente, solicitud(cuenta_origen="35141268"))
 
-    assert original.json()["cuenta_origen"] == "35141268"
+    assert original.json()["cuenta_origen"] is None
     assert reenvio.text == original.text
 
 

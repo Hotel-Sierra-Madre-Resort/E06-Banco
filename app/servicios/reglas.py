@@ -94,8 +94,10 @@ def capturar_importe(valor: object) -> Decimal | None:
     return en_centavos if en_centavos == importe else None
 
 
-def es_cuenta(valor: str | None) -> bool:
-    return valor is not None and PATRON_CUENTA.fullmatch(valor) is not None
+def capturar_cuenta(valor: object) -> str | None:
+    if isinstance(valor, str) and PATRON_CUENTA.fullmatch(valor):
+        return valor
+    return None
 
 
 def deducir_tipo_operacion(cuenta_origen: object, cuenta_destino: object) -> TipoOperacion:
@@ -111,9 +113,9 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
     sistema = capturar_sistema(datos.get("sistema_solicitante"))
     folio = capturar_folio(datos.get("folio_solicitud"), sistema)
     fecha_hora = capturar_fecha_hora(datos.get("fecha_hora"))
-    origen = capturar_texto(datos.get("cuenta_origen"), 10)
+    origen = capturar_cuenta(datos.get("cuenta_origen"))
     tipo = deducir_tipo_operacion(datos.get("cuenta_origen"), datos.get("cuenta_destino"))
-    destino = capturar_texto(datos.get("cuenta_destino"), 10) or None
+    destino = capturar_cuenta(datos.get("cuenta_destino"))
     titular = capturar_texto(datos.get("titular_origen"), 120)
     importe = capturar_importe(datos.get("importe"))
     concepto = capturar_texto(datos.get("concepto"), 100)
@@ -125,9 +127,9 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
         invalidos.add("sistema_solicitante")
     if fecha_hora is None:
         invalidos.add("fecha_hora")
-    if not es_cuenta(origen):
+    if origen is None:
         invalidos.add("cuenta_origen")
-    if tipo != TipoOperacion.RETIRO and not es_cuenta(destino):
+    if tipo != TipoOperacion.RETIRO and destino is None:
         invalidos.add("cuenta_destino")
     if not (titular and titular.strip()):
         invalidos.add("titular_origen")

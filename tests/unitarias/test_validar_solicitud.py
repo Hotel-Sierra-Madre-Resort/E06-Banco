@@ -216,12 +216,9 @@ def test_cuenta_origen_que_no_son_10_digitos_es_r06(cuenta):
     assert validada.campos_invalidos == {"cuenta_origen"}
 
 
-def test_cuenta_origen_invalida_que_cabe_se_captura():
-    assert validar_solicitud(solicitud(cuenta_origen="35141268")).cuenta_origen == "35141268"
-
-
-def test_cuenta_origen_que_no_cabe_no_se_captura():
-    assert validar_solicitud(solicitud(cuenta_origen="35141268021")).cuenta_origen is None
+@pytest.mark.parametrize("cuenta", ["35141268", "351412680a", "35141268021"])
+def test_cuenta_origen_invalida_no_se_captura_porque_el_comprobante_solo_admite_10_digitos(cuenta):
+    assert validar_solicitud(solicitud(cuenta_origen=cuenta)).cuenta_origen is None
 
 
 @pytest.mark.parametrize("destino", [None, ""])
@@ -238,10 +235,11 @@ def test_cuenta_destino_ausente_es_valida_y_queda_nula():
 
 
 @pytest.mark.parametrize("destino", ["810302141", "81030214", "810302141a", "   ", 8103021410])
-def test_cuenta_destino_mal_formada_es_r06(destino):
+def test_cuenta_destino_mal_formada_es_r06_y_no_se_captura(destino):
     validada = validar_solicitud(solicitud(cuenta_destino=destino))
 
     assert validada.campos_invalidos == {"cuenta_destino"}
+    assert validada.cuenta_destino is None
 
 
 # --- fecha_hora ---
