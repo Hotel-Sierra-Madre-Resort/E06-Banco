@@ -50,14 +50,15 @@ jobs:
           printf '%s\n' "$VPS_CLAVE_SSH" > ~/.ssh/despliegue
           chmod 600 ~/.ssh/despliegue
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Checkout del commit y despliegue en el VPS
+      - name: Despliegue en el VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USUARIO: ${{ secrets.VPS_USUARIO }}
+        # La clave tiene un comando forzado en el VPS: solo recibe el SHA, comprueba que esté
+        # en main y firmado por un firmante permitido, y despliega ese commit.
         run: |
           ssh -i ~/.ssh/despliegue -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            "$VPS_USUARIO@$VPS_HOST" \
-            "cd /opt/E06-Banco && git fetch --quiet origin && git checkout --quiet --detach $SHA && sh docker/desplegar.sh"
+            "$VPS_USUARIO@$VPS_HOST" "$SHA"
 
   interconectividad:
     name: Colección de Postman contra producción
