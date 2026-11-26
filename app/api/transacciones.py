@@ -1,0 +1,88 @@
+import json
+import logging
+from decimal import Decimal, InvalidOperation
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.bd import obtener_sesion
+from app.esquemas import CUERPO_SOLTRANSF, EdoTransf, Error, RespuestaJSONDecimal
+from app.repositorios.cuentas import RepositorioCuentas
+from app.repositorios.transacciones import RepositorioTransacciones
+from app.servicios.procesador import ProcesadorTransacciones
+from app.servicios.reglas import validar_solicitud
+
+router = APIRouter(prefix="/api/transacciones", tags=["Transacciones"])
+
+logger = logging.getLogger(__name__)
+
+JSON_INVALIDO = Error(
+    error="JSON_INVALIDO", mensaje="El cuerpo de la solicitud no es un objeto JSON válido."
+)
+SERVICIO_NO_DISPONIBLE = Error(
+    error="SERVICIO_NO_DISPONIBLE",
+    mensaje="El servicio no está disponible; intente de nuevo más tarde.",
+)
+
+
+def obtener_procesador(
+    sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
+) -> ProcesadorTransacciones:
+    return ProcesadorTransacciones(
+        sesion, RepositorioCuentas(sesion), RepositorioTransacciones(sesion)
+    )
+
+
+def decimal_o_texto(numero: str) -> Decimal | str:
+    # Un exponente fuera del rango de Decimal no es un importe válido: se deja como texto y da R06.
+    try:
+        return Decimal(numero)
+    except InvalidOperation:
+        return numero
+
+
+def leer_objeto_json(cuerpo: bytes) -> dict[str, object] | None:
+    try:
+        datos = json.loads(cuerpo, parse_float=decimal_o_texto)
+    except ValueError, RecursionError:
+        return None
+    return datos if isinstance(datos, dict) else None
+
+
+@router.post(
+    "",
+    response_class=RespuestaJSONDecimal,
+    summary="Procesar una transacción (SolTransf 8 → EdoTransf 9)",
+    operation_id="procesarTransaccion",
+    openapi_extra=CUERPO_SOLTRANSF,
+    responses={
+        200: {
+            "model": EdoTransf,
+            "description": "Transacción registrada: APROBADA, o RECHAZADA con su código R01–R06.",
+        },
+        400: {
+            "model": Error,
+            "description": "El cuerpo no es un objeto JSON válido; no se registra nada.",
+        },
+        503: {
+            "model": Error,
+            "description": "La base de datos no está disponible ni para registrar la R05.",
+        },
+    },
+)
+async def procesar_transaccion(
+    request: Request,
+    procesador: Annotated[ProcesadorTransacciones, Depends(obtener_procesador)],
+) -> RespuestaJSONDecimal:
+    datos = leer_objeto_json(await request.body())
+    if datos is None:
+        return RespuestaJSONDecimal(JSON_INVALIDO.model_dump(), status_code=400)
+
+    solicitud = validar_solicitud(datos)
+    try:
+        transaccion = await procesador.procesar(solicitud)
+    except Exception:
+        logger.exception("No se pudo registrar la transacción, ni siquiera como R05")
+        return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
+    return RespuestaJSONDecimal(EdoTransf.desde_transaccion(transaccion).model_dump())

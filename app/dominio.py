@@ -1,0 +1,66 @@
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import StrEnum
+from zoneinfo import ZoneInfo
+
+ZONA_HORARIA = ZoneInfo("America/Hermosillo")
+
+PATRON_FOLIO_OPERACION = r"^OP-[0-9]{4}-[0-9]{6}$"
+
+
+def formatear_folio_operacion(anio: int, consecutivo: int) -> str:
+    return f"OP-{anio}-{consecutivo:06d}"
+
+
+class SistemaSolicitante(StrEnum):
+    RES = "RES"
+    VST = "VST"
+    VGS = "VGS"
+    SRE = "SRE"
+    SPA = "SPA"
+    GEE = "GEE"
+    GJA = "GJA"
+    CIO = "CIO"
+
+
+class TipoOperacion(StrEnum):
+    DEPOSITO = "DEPOSITO"
+    RETIRO = "RETIRO"
+    TRANSFERENCIA = "TRANSFERENCIA"
+
+
+class TipoMovimiento(StrEnum):
+    RETIRO = "RETIRO"
+    DEPOSITO = "DEPOSITO"
+
+
+class Estatus(StrEnum):
+    APROBADA = "APROBADA"
+    RECHAZADA = "RECHAZADA"
+
+
+class CodigoRechazo(StrEnum):
+    R01 = "R01"
+    R02 = "R02"
+    R03 = "R03"
+    R04 = "R04"
+    R05 = "R05"
+    R06 = "R06"
+
+
+class TipoCliente(StrEnum):
+    GENERAL = "GENERAL"
+    COMERCIAL = "COMERCIAL"
+
+
+class EstatusCuenta(StrEnum):
+    ACTIVA = "ACTIVA"
+    INACTIVA = "INACTIVA"
+
+
+@dataclass(frozen=True)
+class CuentaConsultada:
+    numero_cuenta: str
+    estatus: EstatusCuenta
+    saldo: Decimal
+    titular: str

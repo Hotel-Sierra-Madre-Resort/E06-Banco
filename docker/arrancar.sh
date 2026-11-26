@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+alembic upgrade head
+
+# uvicorn toma FORWARDED_ALLOW_IPS del entorno.
+exec uvicorn --factory app.main:crear_app \
+    --host 0.0.0.0 --port 8000 \
+    --proxy-headers --no-server-header
