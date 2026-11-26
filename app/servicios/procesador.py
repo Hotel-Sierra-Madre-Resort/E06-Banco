@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Mapping
 from datetime import datetime
 
@@ -13,6 +14,8 @@ from app.servicios.reglas import (
     movimientos_de,
     validar_solicitud,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def ahora_en_hermosillo() -> datetime:
@@ -36,9 +39,19 @@ class ProcesadorTransacciones:
         try:
             return await self.procesar_solicitud(solicitud)
         except FolioSolicitudRepetido:
-            # Otra solicitud con el mismo folio se registró al mismo tiempo; el rollback ya
-            # deshizo los cambios de saldo de esta.
-            return await self.transacciones.buscar_por_folio_solicitud(solicitud.folio_solicitud)
+            return await self.comprobante_original(solicitud)
+        except Exception:
+            # El rollback ya deshizo los movimientos; se registra la R05 en otra transacción.
+            logger.exception("Error técnico al procesar %s", solicitud.folio_solicitud)
+
+        try:
+            return await self.registrar_r05(solicitud)
+        except FolioSolicitudRepetido:
+            return await self.comprobante_original(solicitud)
+
+    async def comprobante_original(self, solicitud: SolicitudValidada) -> Transaccion:
+        """Otra solicitud con el mismo folio se registró al mismo tiempo que esta."""
+        return await self.transacciones.buscar_por_folio_solicitud(solicitud.folio_solicitud)
 
     async def procesar_solicitud(self, solicitud: SolicitudValidada) -> Transaccion:
         async with self.sesion.begin():
@@ -54,6 +67,14 @@ class ProcesadorTransacciones:
             movimientos = [] if rechazo else await self.aplicar_movimientos(folio, solicitud)
             transaccion = nueva_transaccion(solicitud, folio, fecha_hora, rechazo)
             await self.transacciones.registrar(transaccion, movimientos)
+        return transaccion
+
+    async def registrar_r05(self, solicitud: SolicitudValidada) -> Transaccion:
+        async with self.sesion.begin():
+            fecha_hora = ahora_en_hermosillo()
+            folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
+            transaccion = nueva_transaccion(solicitud, folio, fecha_hora, CodigoRechazo.R05)
+            await self.transacciones.registrar(transaccion, [])
         return transaccion
 
     async def evaluar_cuentas(self, solicitud: SolicitudValidada) -> CodigoRechazo | None:

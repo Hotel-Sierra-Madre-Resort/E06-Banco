@@ -9,6 +9,7 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import FastAPI
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -59,12 +60,17 @@ async def motor(url_bd_pruebas: str) -> AsyncIterator[AsyncEngine]:
 
 
 @pytest.fixture
-async def cliente(url_bd_pruebas: str) -> AsyncIterator[httpx.AsyncClient]:
+async def app(url_bd_pruebas: str) -> AsyncIterator[FastAPI]:
     app = crear_app(Configuracion(_env_file=None, url_bd=url_bd_pruebas))
+    yield app
+    await app.state.motor.dispose()
+
+
+@pytest.fixture
+async def cliente(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transporte = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transporte, base_url="http://prueba") as cliente:
         yield cliente
-    await app.state.motor.dispose()
 
 
 CrearCuenta = Callable[..., Awaitable[None]]

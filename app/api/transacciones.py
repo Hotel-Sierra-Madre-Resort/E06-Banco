@@ -1,4 +1,5 @@
 import json
+import logging
 from decimal import Decimal
 from typing import Annotated
 
@@ -13,8 +14,14 @@ from app.servicios.procesador import ProcesadorTransacciones
 
 router = APIRouter(prefix="/api/transacciones", tags=["Transacciones"])
 
+logger = logging.getLogger(__name__)
+
 JSON_INVALIDO = Error(
     error="JSON_INVALIDO", mensaje="El cuerpo de la solicitud no es un objeto JSON válido."
+)
+SERVICIO_NO_DISPONIBLE = Error(
+    error="SERVICIO_NO_DISPONIBLE",
+    mensaje="El servicio no está disponible; intente de nuevo más tarde.",
 )
 
 
@@ -43,5 +50,9 @@ async def procesar_transaccion(
     if datos is None:
         return RespuestaJSONDecimal(JSON_INVALIDO.model_dump(), status_code=400)
 
-    transaccion = await procesador.procesar(datos)
+    try:
+        transaccion = await procesador.procesar(datos)
+    except Exception:
+        logger.exception("No se pudo registrar la transacción, ni siquiera como R05")
+        return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
     return RespuestaJSONDecimal(EdoTransf.desde_transaccion(transaccion).model_dump())
