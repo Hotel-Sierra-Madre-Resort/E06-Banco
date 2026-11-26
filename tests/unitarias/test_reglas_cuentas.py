@@ -2,10 +2,17 @@ from decimal import Decimal
 
 import pytest
 
-from app.dominio import CodigoRechazo, CuentaConsultada, EstatusCuenta, TipoOperacion
+from app.dominio import (
+    CodigoRechazo,
+    CuentaConsultada,
+    EstatusCuenta,
+    TipoMovimiento,
+    TipoOperacion,
+)
 from app.servicios.reglas import (
     deducir_tipo_operacion,
     evaluar_cuentas,
+    movimientos_de,
     normalizar_titular,
 )
 
@@ -173,3 +180,25 @@ def test_r02_gana_a_r03():
     rechazo = evaluar(TipoOperacion.TRANSFERENCIA, origen=cuenta(saldo="0.00"), destino=None)
 
     assert rechazo is CodigoRechazo.R02
+
+
+# --- movimientos por tipo de operación ---
+
+
+def test_transferencia_es_un_retiro_en_origen_y_un_deposito_en_destino():
+    assert movimientos_de(TipoOperacion.TRANSFERENCIA, "3514126802", "8103021410") == [
+        (TipoMovimiento.RETIRO, "3514126802"),
+        (TipoMovimiento.DEPOSITO, "8103021410"),
+    ]
+
+
+def test_deposito_es_un_deposito_en_la_cuenta_origen():
+    assert movimientos_de(TipoOperacion.DEPOSITO, "3514126802", "3514126802") == [
+        (TipoMovimiento.DEPOSITO, "3514126802")
+    ]
+
+
+def test_retiro_es_un_retiro_en_la_cuenta_origen():
+    assert movimientos_de(TipoOperacion.RETIRO, "3514126802", None) == [
+        (TipoMovimiento.RETIRO, "3514126802")
+    ]

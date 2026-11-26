@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bd import obtener_sesion
 from app.esquemas import EdoTransf, Error, RespuestaJSONDecimal
+from app.repositorios.cuentas import RepositorioCuentas
 from app.repositorios.transacciones import RepositorioTransacciones
 from app.servicios.procesador import ProcesadorTransacciones
 
@@ -20,7 +21,9 @@ JSON_INVALIDO = Error(
 def obtener_procesador(
     sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
 ) -> ProcesadorTransacciones:
-    return ProcesadorTransacciones(sesion, RepositorioTransacciones(sesion))
+    return ProcesadorTransacciones(
+        sesion, RepositorioCuentas(sesion), RepositorioTransacciones(sesion)
+    )
 
 
 def leer_objeto_json(cuerpo: bytes) -> dict[str, object] | None:

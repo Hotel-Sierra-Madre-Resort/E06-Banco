@@ -3,10 +3,16 @@ from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dominio import ZONA_HORARIA, CodigoRechazo, Estatus
-from app.modelos import Transaccion
+from app.dominio import ZONA_HORARIA, CodigoRechazo, Estatus, TipoMovimiento
+from app.modelos import Movimiento, Transaccion
+from app.repositorios.cuentas import RepositorioCuentas
 from app.repositorios.transacciones import RepositorioTransacciones
-from app.servicios.reglas import SolicitudValidada, validar_solicitud
+from app.servicios.reglas import (
+    SolicitudValidada,
+    evaluar_cuentas,
+    movimientos_de,
+    validar_solicitud,
+)
 
 
 def ahora_en_hermosillo() -> datetime:
@@ -14,34 +20,79 @@ def ahora_en_hermosillo() -> datetime:
 
 
 class ProcesadorTransacciones:
-    def __init__(self, sesion: AsyncSession, transacciones: RepositorioTransacciones) -> None:
+    def __init__(
+        self,
+        sesion: AsyncSession,
+        cuentas: RepositorioCuentas,
+        transacciones: RepositorioTransacciones,
+    ) -> None:
         self.sesion = sesion
+        self.cuentas = cuentas
         self.transacciones = transacciones
 
     async def procesar(self, datos: Mapping[str, object]) -> Transaccion:
         solicitud = validar_solicitud(datos)
-        if solicitud.rechazo is None:
-            raise NotImplementedError("Las solicitudes válidas se procesan a partir de T7")
-        return await self.registrar(solicitud, Estatus.RECHAZADA, solicitud.rechazo)
-
-    async def registrar(
-        self, solicitud: SolicitudValidada, estatus: Estatus, rechazo: CodigoRechazo | None
-    ) -> Transaccion:
         async with self.sesion.begin():
+            rechazo = solicitud.rechazo or await self.evaluar_cuentas(solicitud)
             fecha_hora = ahora_en_hermosillo()
-            transaccion = Transaccion(
-                folio_operacion=await self.transacciones.reservar_folio_operacion(fecha_hora),
-                folio_solicitud=solicitud.folio_solicitud,
-                sistema_solicitante=solicitud.sistema_solicitante,
-                tipo_operacion=solicitud.tipo_operacion,
-                cuenta_origen=solicitud.cuenta_origen,
-                cuenta_destino=solicitud.cuenta_destino,
-                importe=solicitud.importe,
-                concepto=solicitud.concepto,
-                estatus=estatus,
-                codigo_rechazo=rechazo,
-                fecha_hora=fecha_hora,
-                fecha_hora_solicitud=solicitud.fecha_hora_solicitud,
-            )
-            await self.transacciones.registrar(transaccion)
+            folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
+            movimientos = [] if rechazo else await self.aplicar_movimientos(folio, solicitud)
+            transaccion = nueva_transaccion(solicitud, folio, fecha_hora, rechazo)
+            await self.transacciones.registrar(transaccion, movimientos)
         return transaccion
+
+    async def evaluar_cuentas(self, solicitud: SolicitudValidada) -> CodigoRechazo | None:
+        numeros = {solicitud.cuenta_origen, solicitud.cuenta_destino} - {None}
+        cuentas = await self.cuentas.bloquear(numeros)
+        return evaluar_cuentas(
+            solicitud.tipo_operacion,
+            cuentas.get(solicitud.cuenta_origen),
+            cuentas.get(solicitud.cuenta_destino),
+            solicitud.titular_origen,
+            solicitud.importe,
+        )
+
+    async def aplicar_movimientos(
+        self, folio: str, solicitud: SolicitudValidada
+    ) -> list[Movimiento]:
+        movimientos = []
+        for tipo_movimiento, numero_cuenta in movimientos_de(
+            solicitud.tipo_operacion, solicitud.cuenta_origen, solicitud.cuenta_destino
+        ):
+            diferencia = (
+                -solicitud.importe
+                if tipo_movimiento == TipoMovimiento.RETIRO
+                else solicitud.importe
+            )
+            movimientos.append(
+                Movimiento(
+                    folio_operacion=folio,
+                    tipo_movimiento=tipo_movimiento,
+                    numero_cuenta=numero_cuenta,
+                    importe=solicitud.importe,
+                    saldo_resultante=await self.cuentas.cambiar_saldo(numero_cuenta, diferencia),
+                )
+            )
+        return movimientos
+
+
+def nueva_transaccion(
+    solicitud: SolicitudValidada,
+    folio: str,
+    fecha_hora: datetime,
+    rechazo: CodigoRechazo | None,
+) -> Transaccion:
+    return Transaccion(
+        folio_operacion=folio,
+        folio_solicitud=solicitud.folio_solicitud,
+        sistema_solicitante=solicitud.sistema_solicitante,
+        tipo_operacion=solicitud.tipo_operacion,
+        cuenta_origen=solicitud.cuenta_origen,
+        cuenta_destino=solicitud.cuenta_destino,
+        importe=solicitud.importe,
+        concepto=solicitud.concepto,
+        estatus=Estatus.RECHAZADA if rechazo else Estatus.APROBADA,
+        codigo_rechazo=rechazo,
+        fecha_hora=fecha_hora,
+        fecha_hora_solicitud=solicitud.fecha_hora_solicitud,
+    )

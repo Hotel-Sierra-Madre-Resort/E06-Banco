@@ -12,6 +12,7 @@ from app.dominio import (
     CuentaConsultada,
     EstatusCuenta,
     SistemaSolicitante,
+    TipoMovimiento,
     TipoOperacion,
 )
 
@@ -171,3 +172,18 @@ def evaluar_cuentas(
     if tipo != TipoOperacion.DEPOSITO and origen.saldo < importe:
         return CodigoRechazo.R03
     return None
+
+
+def movimientos_de(
+    tipo: TipoOperacion, cuenta_origen: str, cuenta_destino: str | None
+) -> list[tuple[TipoMovimiento, str]]:
+    match tipo:
+        case TipoOperacion.TRANSFERENCIA:
+            return [
+                (TipoMovimiento.RETIRO, cuenta_origen),
+                (TipoMovimiento.DEPOSITO, cuenta_destino),
+            ]
+        case TipoOperacion.DEPOSITO:
+            return [(TipoMovimiento.DEPOSITO, cuenta_origen)]
+        case TipoOperacion.RETIRO:
+            return [(TipoMovimiento.RETIRO, cuenta_origen)]

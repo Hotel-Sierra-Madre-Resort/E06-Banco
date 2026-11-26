@@ -1,5 +1,8 @@
 import asyncio
-from collections.abc import AsyncIterator
+import itertools
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -7,10 +10,12 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.configuracion import Configuracion
 from app.main import crear_app
+from app.modelos import Cliente, Cuenta
 from tests.integracion.bd_pruebas import recrear_base, vaciar_tablas
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -59,3 +64,41 @@ async def cliente(url_bd_pruebas: str) -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(transport=transporte, base_url="http://prueba") as cliente:
         yield cliente
     await app.state.motor.dispose()
+
+
+CrearCuenta = Callable[..., Awaitable[None]]
+
+
+@pytest.fixture
+def crear_cuenta(motor: AsyncEngine) -> CrearCuenta:
+    consecutivo = itertools.count(1)
+
+    async def crear(
+        numero: str,
+        saldo: str = "1000.00",
+        titular: str = "Mariana Salcido Ruiz",
+        estatus: str = "ACTIVA",
+        tipo_cliente: str = "GENERAL",
+    ) -> None:
+        n = next(consecutivo)
+        cliente = {
+            "nombre": titular,
+            "tipo_cliente": tipo_cliente,
+            "rfc": f"RFC{n:010d}",
+            "correo": f"cliente{n}@example.com",
+        }
+        async with motor.begin() as conexion:
+            id_cliente = await conexion.scalar(
+                insert(Cliente).values(cliente).returning(Cliente.id_cliente)
+            )
+            await conexion.execute(
+                insert(Cuenta).values(
+                    numero_cuenta=numero,
+                    id_cliente=id_cliente,
+                    saldo=Decimal(saldo),
+                    estatus=estatus,
+                    fecha_apertura=date(2026, 1, 1),
+                )
+            )
+
+    return crear
