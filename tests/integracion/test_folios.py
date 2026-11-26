@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime
+from decimal import Decimal
 
 import pytest
 from alembic import command
@@ -8,7 +9,7 @@ from sqlalchemy import text
 
 from app.servicios import procesador
 from tests.integracion.bd_pruebas import conectar
-from tests.integracion.datos import enviar, solicitud
+from tests.integracion.datos import MARIANA, contar, enviar, saldo, solicitud
 
 
 def procesar_en(monkeypatch, momento: datetime) -> None:
@@ -49,6 +50,22 @@ async def test_anio_con_la_secuencia_agotada_responde_503(cliente, motor, monkey
     respuesta = await enviar(cliente, solicitud(importe=0))
 
     assert respuesta.status_code == 503
+
+
+async def test_secuencia_agotada_no_registra_ni_mueve_saldos_y_queda_en_el_log(
+    cliente, motor, monkeypatch, caplog, cuentas_del_pr8
+):
+    async with motor.begin() as conexion:
+        await conexion.execute(text("SELECT setval('folio_operacion_2026_seq', 999999)"))
+    procesar_en(monkeypatch, datetime(2026, 6, 1, 12, 0, 0))
+
+    with caplog.at_level(logging.ERROR):
+        respuesta = await enviar(cliente, solicitud())
+
+    assert respuesta.status_code == 503
+    assert await contar(motor, "transaccion") == 0
+    assert await saldo(motor, MARIANA) == Decimal("20000.00")
+    assert any("folio_operacion_2026_seq" in (r.exc_text or "") for r in caplog.records)
 
 
 # --- migración con folios existentes ---

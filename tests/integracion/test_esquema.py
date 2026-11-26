@@ -2,17 +2,21 @@ import asyncio
 import logging
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import insert, text
 from sqlalchemy.exc import IntegrityError
 
+from app.configuracion import obtener_configuracion
 from app.modelos import Base
 from tests.integracion.bd_pruebas import conectar
 
+RAIZ = Path(__file__).resolve().parents[2]
 LOGGER_CREADO_ANTES_DE_MIGRAR = logging.getLogger("app.prueba_de_migraciones")
 
 TABLAS = Base.metadata.tables
@@ -212,3 +216,15 @@ def test_downgrade_a_base_deja_el_esquema_vacio(config_alembic, url_bd_pruebas):
         assert asyncio.run(objetos_del_esquema(url_bd_pruebas)) == {"alembic_version"}
     finally:
         command.upgrade(config_alembic, "head")
+
+
+def test_las_migraciones_se_conectan_con_el_rol_dueno(monkeypatch, url_bd_pruebas):
+    # Sin URL en alembic.ini, env.py la toma de la configuración: debe ser la del dueño.
+    monkeypatch.setenv("URL_BD", "postgresql+asyncpg://nadie:nada@127.0.0.1:1/nada")
+    monkeypatch.setenv("URL_BD_PROPIETARIO", url_bd_pruebas)
+    obtener_configuracion.cache_clear()
+    try:
+        config = Config(RAIZ / "alembic.ini", attributes={"configurar_logging": False})
+        command.current(config)
+    finally:
+        obtener_configuracion.cache_clear()
