@@ -82,7 +82,7 @@ La semilla crea 28 cuentas:
   - otra cuenta de cliente con saldo bajo, para probar R03.
 - Una cuenta inactiva, `3514126810`, para probar R01 y R02.
 
-Los titulares de las cuentas de cada equipo todavía aparecen como `Titular pendiente <SISTEMA> <n>`. Los números de cuenta exactos están en `app/semilla.py`.
+Las dos cuentas de cliente de cada sistema están a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `app/semilla.py`.
 
 ## Desarrollo y pruebas
 
