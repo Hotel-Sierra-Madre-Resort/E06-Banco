@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from decimal import Decimal
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import CuentaConsultada, EstatusCuenta
@@ -33,11 +33,20 @@ class RepositorioCuentas:
             for fila in filas
         }
 
-    async def cambiar_saldo(self, numero_cuenta: str, diferencia: Decimal) -> Decimal:
-        """Suma la diferencia (negativa en un cargo) y devuelve el saldo resultante."""
+    async def cargar(self, numero_cuenta: str, importe: Decimal) -> Decimal:
+        """Resta el importe del saldo y devuelve el saldo resultante."""
+        return await self._actualizar_saldo(numero_cuenta, Cuenta.saldo - importe)
+
+    async def abonar(self, numero_cuenta: str, importe: Decimal) -> Decimal:
+        """Suma el importe al saldo y devuelve el saldo resultante."""
+        return await self._actualizar_saldo(numero_cuenta, Cuenta.saldo + importe)
+
+    async def _actualizar_saldo(
+        self, numero_cuenta: str, nuevo_saldo: ColumnElement[Decimal]
+    ) -> Decimal:
         return await self.sesion.scalar(
             update(Cuenta)
             .where(Cuenta.numero_cuenta == numero_cuenta)
-            .values(saldo=Cuenta.saldo + diferencia)
+            .values(saldo=nuevo_saldo)
             .returning(Cuenta.saldo)
         )

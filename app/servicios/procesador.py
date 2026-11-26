@@ -59,18 +59,17 @@ class ProcesadorTransacciones:
         for tipo_movimiento, numero_cuenta in movimientos_de(
             solicitud.tipo_operacion, solicitud.cuenta_origen, solicitud.cuenta_destino
         ):
-            diferencia = (
-                -solicitud.importe
-                if tipo_movimiento == TipoMovimiento.RETIRO
-                else solicitud.importe
-            )
+            if tipo_movimiento == TipoMovimiento.RETIRO:
+                saldo_resultante = await self.cuentas.cargar(numero_cuenta, solicitud.importe)
+            else:
+                saldo_resultante = await self.cuentas.abonar(numero_cuenta, solicitud.importe)
             movimientos.append(
                 Movimiento(
                     folio_operacion=folio,
                     tipo_movimiento=tipo_movimiento,
                     numero_cuenta=numero_cuenta,
                     importe=solicitud.importe,
-                    saldo_resultante=await self.cuentas.cambiar_saldo(numero_cuenta, diferencia),
+                    saldo_resultante=saldo_resultante,
                 )
             )
         return movimientos
