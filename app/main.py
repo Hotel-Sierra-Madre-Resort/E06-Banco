@@ -8,7 +8,7 @@ from app.configuracion import Configuracion, obtener_configuracion
 TITULO = "API de Transacciones Bancarias (E6 · BCO)"
 DESCRIPCION = (
     "Microservicio Banco del Hotel Resort Sierra Madre. Procesa las interfaces de conexión "
-    "SolTransf (8) → EdoTransf (9) del proceso PR06B."
+    "SolTransf (8) → EdoTransf (9)."
 )
 
 

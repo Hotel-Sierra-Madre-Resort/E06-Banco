@@ -1,4 +1,4 @@
-"""Configuración del servicio, leída solo de variables de entorno (o de un archivo `.env`)."""
+"""Configuración del servicio"""
 
 from functools import lru_cache
 from typing import Annotated, Literal
@@ -11,12 +11,8 @@ class Configuracion(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     url_bd: str
-    """URL de SQLAlchemy con el driver async, p. ej. `postgresql+asyncpg://usuario:clave@postgres/banco`."""
-
     entorno: Literal["local", "produccion"] = "local"
-
     origenes_cors: Annotated[list[str], NoDecode] = []
-    """Orígenes permitidos por CORS, separados por coma. Vacío = sin CORS."""
 
     @field_validator("url_bd")
     @classmethod
