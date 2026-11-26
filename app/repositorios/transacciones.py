@@ -4,6 +4,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.dominio import formatear_folio_operacion
 from app.modelos import Movimiento, Transaccion, folio_operacion_seq
 
 
@@ -31,7 +32,7 @@ class RepositorioTransacciones:
 
     async def reservar_folio_operacion(self, fecha_hora: datetime) -> str:
         numero = await self.sesion.scalar(folio_operacion_seq.next_value())
-        return f"OP-{fecha_hora.year}-{numero:06d}"
+        return formatear_folio_operacion(fecha_hora.year, numero)
 
     async def registrar(self, transaccion: Transaccion, movimientos: list[Movimiento]) -> None:
         """Lanza FolioSolicitudRepetido si otra solicitud con el mismo folio ya se registró."""

@@ -6,7 +6,14 @@ import simplejson
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, WithJsonSchema, field_serializer
 
-from app.dominio import ZONA_HORARIA, CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
+from app.dominio import (
+    PATRON_FOLIO_OPERACION,
+    ZONA_HORARIA,
+    CodigoRechazo,
+    Estatus,
+    SistemaSolicitante,
+    TipoOperacion,
+)
 from app.modelos import Transaccion
 from app.servicios.reglas import PATRON_CUENTA, PATRON_FOLIO
 
@@ -38,6 +45,7 @@ class SolTransf(BaseModel):
     importe: Annotated[
         Decimal, WithJsonSchema({"type": "number", "format": "double", "multipleOf": 0.01})
     ]
+    # El endpoint acepta null, pero el contrato publica concepto como texto opcional, no nulable.
     concepto: str = Field(default=None, max_length=100)
 
 
@@ -84,7 +92,7 @@ CUERPO_SOLTRANSF = {
 
 
 class EdoTransf(BaseModel):
-    folio_operacion: str = Field(pattern=r"^OP-[0-9]{4}-[0-9]{6}$")
+    folio_operacion: str = Field(pattern=PATRON_FOLIO_OPERACION)
     folio_solicitud: str | None = Field(max_length=20)
     fecha_hora: FechaHora
     tipo_operacion: TipoOperacion

@@ -5,6 +5,12 @@ from zoneinfo import ZoneInfo
 
 ZONA_HORARIA = ZoneInfo("America/Hermosillo")
 
+PATRON_FOLIO_OPERACION = r"^OP-[0-9]{4}-[0-9]{6}$"
+
+
+def formatear_folio_operacion(anio: int, consecutivo: int) -> str:
+    return f"OP-{anio}-{consecutivo:06d}"
+
 
 class SistemaSolicitante(StrEnum):
     RES = "RES"
