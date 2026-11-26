@@ -9,9 +9,8 @@ Create Date: 2026-11-25 19:03:33.187662
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from sqlalchemy.schema import CreateSequence, DropSequence
-
 from alembic import op
+from sqlalchemy.schema import CreateSequence, DropSequence
 
 revision: str = "0001"
 down_revision: str | Sequence[str] | None = None

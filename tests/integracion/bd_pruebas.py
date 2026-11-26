@@ -11,12 +11,14 @@ def dsn_asyncpg(url: str, base: str | None = None) -> str:
     return destino.render_as_string(hide_password=False)
 
 
-async def crear_base_si_no_existe(url: str) -> None:
-    nombre = make_url(url).database
+async def recrear_base(url: str) -> None:
+    nombre = make_url(url).database or ""
+    if not nombre.endswith("_pruebas"):
+        raise ValueError(f"Solo se recrean bases *_pruebas, no {nombre!r}.")
     conexion = await asyncpg.connect(dsn_asyncpg(url, base="postgres"))
     try:
-        if not await conexion.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", nombre):
-            await conexion.execute(f'CREATE DATABASE "{nombre}"')
+        await conexion.execute(f'DROP DATABASE IF EXISTS "{nombre}" WITH (FORCE)')
+        await conexion.execute(f'CREATE DATABASE "{nombre}"')
     finally:
         await conexion.close()
 

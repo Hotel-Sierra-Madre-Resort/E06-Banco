@@ -1,15 +1,22 @@
 import asyncio
+import logging
+from datetime import date, datetime
+from decimal import Decimal
 
 import asyncpg
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.exc import IntegrityError
 
-from alembic import command
 from app.modelos import Base
 from tests.integracion.bd_pruebas import dsn_asyncpg
+
+LOGGER_CREADO_ANTES_DE_MIGRAR = logging.getLogger("app.prueba_de_migraciones")
+
+TABLAS = Base.metadata.tables
 
 RESTRICCIONES_DEL_PR8 = {
     "pk_cliente",
@@ -34,30 +41,60 @@ RESTRICCIONES_DEL_PR8 = {
     "ck_movimiento_saldo",
 }
 
-INSERTAR_CLIENTE = text(
-    "INSERT INTO cliente (nombre, tipo_cliente, rfc, correo) "
-    "VALUES ('Mariana Salcido Ruiz', 'GENERAL', 'SARM900101AB1', 'mariana@example.com') "
-    "RETURNING id_cliente"
-)
-
-
-def transaccion(**cambios: object) -> dict[str, object]:
-    return {
+FILAS_VALIDAS = {
+    "cliente": {
+        "id_cliente": 1,
+        "nombre": "Mariana Salcido Ruiz",
+        "tipo_cliente": "GENERAL",
+        "rfc": "SARM900101AB1",
+        "correo": "mariana@example.com",
+    },
+    "cuenta": {
+        "numero_cuenta": "3514126802",
+        "id_cliente": 1,
+        "saldo": Decimal("100.00"),
+        "estatus": "ACTIVA",
+        "fecha_apertura": date(2026, 1, 1),
+    },
+    "transaccion": {
         "folio_operacion": "OP-2026-000001",
         "folio_solicitud": "RES-2026-000001",
         "sistema_solicitante": "RES",
         "tipo_operacion": "RETIRO",
-        "estatus": "RECHAZADA",
-        "codigo_rechazo": "R06",
-        **cambios,
-    }
+        "cuenta_origen": "3514126802",
+        "importe": Decimal("10.00"),
+        "estatus": "APROBADA",
+        "codigo_rechazo": None,
+        "fecha_hora": datetime(2026, 11, 15, 9, 4, 12),
+    },
+    "movimiento": {
+        "folio_operacion": "OP-2026-000001",
+        "tipo_movimiento": "RETIRO",
+        "numero_cuenta": "3514126802",
+        "importe": Decimal("10.00"),
+        "saldo_resultante": Decimal("90.00"),
+    },
+}
+
+VIOLACIONES_DE_CHECK = [
+    ("cliente", {"tipo_cliente": "OTRO"}, "ck_cliente_tipo"),
+    ("cuenta", {"saldo": Decimal("-0.01")}, "ck_cuenta_saldo"),
+    ("cuenta", {"estatus": "CERRADA"}, "ck_cuenta_estatus"),
+    ("transaccion", {"sistema_solicitante": "XXX"}, "ck_transaccion_sistema"),
+    ("transaccion", {"tipo_operacion": "PAGO"}, "ck_transaccion_tipo"),
+    ("transaccion", {"codigo_rechazo": "R06"}, "ck_transaccion_estatus"),
+    ("transaccion", {"estatus": "RECHAZADA"}, "ck_transaccion_estatus"),
+    ("movimiento", {"tipo_movimiento": "CARGO"}, "ck_movimiento_tipo"),
+    ("movimiento", {"importe": Decimal("0.00")}, "ck_movimiento_importe"),
+    ("movimiento", {"saldo_resultante": Decimal("-0.01")}, "ck_movimiento_saldo"),
+]
 
 
-INSERTAR_TRANSACCION = text(
-    "INSERT INTO transaccion (folio_operacion, folio_solicitud, sistema_solicitante, "
-    "tipo_operacion, estatus, codigo_rechazo, fecha_hora) VALUES (:folio_operacion, "
-    ":folio_solicitud, :sistema_solicitante, :tipo_operacion, :estatus, :codigo_rechazo, now())"
-)
+async def insertar_filas_validas(conexion, tabla_alterada=None, cambios=None):
+    for tabla, fila in FILAS_VALIDAS.items():
+        if tabla == tabla_alterada:
+            fila = fila | cambios
+        await conexion.execute(insert(TABLAS[tabla]).values(fila))
 
 
 async def test_catalogo_de_rechazo_tiene_r01_a_r06(motor):
@@ -91,74 +128,72 @@ async def test_restricciones_del_pr8_existen_con_sus_nombres(motor):
     assert set(resultado.scalars()) == RESTRICCIONES_DEL_PR8
 
 
-async def test_saldo_negativo_viola_ck_cuenta_saldo(motor):
+async def test_filas_validas_de_las_cuatro_tablas_se_insertan(motor):
     async with motor.begin() as conexion:
-        id_cliente = (await conexion.execute(INSERTAR_CLIENTE)).scalar_one()
+        await insertar_filas_validas(conexion)
 
-        with pytest.raises(IntegrityError, match="ck_cuenta_saldo"):
-            await conexion.execute(
-                text(
-                    "INSERT INTO cuenta (numero_cuenta, id_cliente, saldo, fecha_apertura) "
-                    "VALUES ('3514126802', :id_cliente, -0.01, current_date)"
-                ),
-                {"id_cliente": id_cliente},
-            )
+
+@pytest.mark.parametrize(
+    ("tabla", "cambios", "restriccion"),
+    VIOLACIONES_DE_CHECK,
+    ids=[
+        f"{restriccion}-{next(iter(cambios))}" for _, cambios, restriccion in VIOLACIONES_DE_CHECK
+    ],
+)
+async def test_valor_invalido_viola_su_check(motor, tabla, cambios, restriccion):
+    with pytest.raises(IntegrityError, match=restriccion):
+        async with motor.begin() as conexion:
+            await insertar_filas_validas(conexion, tabla, cambios)
 
 
 async def test_cuenta_nueva_queda_activa_y_en_cero(motor):
     async with motor.begin() as conexion:
-        id_cliente = (await conexion.execute(INSERTAR_CLIENTE)).scalar_one()
+        await conexion.execute(insert(TABLAS["cliente"]).values(FILAS_VALIDAS["cliente"]))
         fila = (
             await conexion.execute(
                 text(
                     "INSERT INTO cuenta (numero_cuenta, id_cliente, fecha_apertura) "
-                    "VALUES ('3514126802', :id_cliente, current_date) RETURNING saldo, estatus"
-                ),
-                {"id_cliente": id_cliente},
+                    "VALUES ('3514126802', 1, current_date) RETURNING saldo, estatus"
+                )
             )
         ).one()
 
-    assert (str(fila.saldo), fila.estatus) == ("0.00", "ACTIVA")
-
-
-async def test_aprobada_con_codigo_de_rechazo_viola_ck_transaccion_estatus(motor):
-    with pytest.raises(IntegrityError, match="ck_transaccion_estatus"):
-        async with motor.begin() as conexion:
-            await conexion.execute(INSERTAR_TRANSACCION, transaccion(estatus="APROBADA"))
-
-
-async def test_rechazada_sin_codigo_viola_ck_transaccion_estatus(motor):
-    with pytest.raises(IntegrityError, match="ck_transaccion_estatus"):
-        async with motor.begin() as conexion:
-            await conexion.execute(INSERTAR_TRANSACCION, transaccion(codigo_rechazo=None))
+    assert (fila.saldo, fila.estatus) == (Decimal("0.00"), "ACTIVA")
 
 
 async def test_r06_admite_sistema_solicitante_nulo(motor):
+    r06_sin_sistema = FILAS_VALIDAS["transaccion"] | {
+        "sistema_solicitante": None,
+        "estatus": "RECHAZADA",
+        "codigo_rechazo": "R06",
+    }
     async with motor.begin() as conexion:
-        await conexion.execute(INSERTAR_TRANSACCION, transaccion(sistema_solicitante=None))
+        await conexion.execute(insert(TABLAS["transaccion"]).values(r06_sin_sistema))
+        guardado = await conexion.scalar(text("SELECT sistema_solicitante FROM transaccion"))
 
-
-async def test_sistema_solicitante_desconocido_viola_ck_transaccion_sistema(motor):
-    with pytest.raises(IntegrityError, match="ck_transaccion_sistema"):
-        async with motor.begin() as conexion:
-            await conexion.execute(INSERTAR_TRANSACCION, transaccion(sistema_solicitante="XXX"))
+    assert guardado is None
 
 
 async def test_folio_solicitud_repetido_viola_uk_transaccion_foliosolicitud(motor):
+    transaccion = insert(TABLAS["transaccion"])
     async with motor.begin() as conexion:
-        await conexion.execute(INSERTAR_TRANSACCION, transaccion())
+        await conexion.execute(transaccion.values(FILAS_VALIDAS["transaccion"]))
 
+    otra_con_el_mismo_folio = FILAS_VALIDAS["transaccion"] | {"folio_operacion": "OP-2026-000002"}
     with pytest.raises(IntegrityError, match="uk_transaccion_foliosolicitud"):
         async with motor.begin() as conexion:
-            otra = transaccion(folio_operacion="OP-2026-000002")
-            await conexion.execute(INSERTAR_TRANSACCION, otra)
+            await conexion.execute(transaccion.values(otra_con_el_mismo_folio))
 
 
 async def test_folio_operacion_seq_empieza_en_uno(motor):
     async with motor.connect() as conexion:
-        primero = (await conexion.execute(text("SELECT nextval('folio_operacion_seq')"))).scalar()
+        primero = await conexion.scalar(text("SELECT nextval('folio_operacion_seq')"))
 
     assert primero == 1
+
+
+def test_las_migraciones_no_desactivan_los_loggers_existentes():
+    assert not LOGGER_CREADO_ANTES_DE_MIGRAR.disabled
 
 
 async def objetos_del_esquema(url: str) -> set[str]:
