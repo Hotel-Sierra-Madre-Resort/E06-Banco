@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -11,7 +12,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import insert
+from sqlalchemy import event, insert
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.configuracion import Configuracion
@@ -60,9 +61,20 @@ async def motor(url_bd_pruebas: str) -> AsyncIterator[AsyncEngine]:
     await motor.dispose()
 
 
+def atender_con_el_rol_de_la_app(motor: AsyncEngine) -> None:
+    """SET ROLE da a la app los permisos de banco_app sin necesitar su contraseña."""
+
+    @event.listens_for(motor.sync_engine, "connect")
+    def cambiar_de_rol(conexion_dbapi: Any, _registro: Any) -> None:
+        cursor = conexion_dbapi.cursor()
+        cursor.execute("SET ROLE banco_app")
+        cursor.close()
+
+
 @pytest.fixture
 async def app(url_bd_pruebas: str) -> AsyncIterator[FastAPI]:
     app = crear_app(Configuracion(_env_file=None, url_bd=url_bd_pruebas))
+    atender_con_el_rol_de_la_app(app.state.motor)
     yield app
     await app.state.motor.dispose()
 
