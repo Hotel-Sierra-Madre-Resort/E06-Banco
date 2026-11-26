@@ -18,11 +18,17 @@ esperar() {
     return 1
 }
 
-$COMPOSE up -d --build --remove-orphans
+# Primero las migraciones, con la versión anterior todavía atendiendo: si fallan (por ejemplo,
+# al volver a un commit que no conoce el esquema actual), no se toca lo que está corriendo.
+$COMPOSE build
+$COMPOSE run --rm migraciones
 
-# La API aplica las migraciones al arrancar: la semilla espera a que responda.
+$COMPOSE up -d --remove-orphans
+# nginx monta archivos sueltos: después de un checkout, solo un contenedor nuevo ve los nuevos.
+$COMPOSE up -d --no-deps --force-recreate nginx
+
 esperar "$URL_INTERNA"
-$COMPOSE exec -T api python -m app.semilla
+$COMPOSE run --rm migraciones python -m app.semilla
 
 esperar "$URL_PUBLICA"
 echo "Desplegado $(git rev-parse --short HEAD)"

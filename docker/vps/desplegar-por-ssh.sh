@@ -19,11 +19,22 @@ case "$SHA" in
 esac
 [ "${#SHA}" -eq 40 ] || rechazar "se esperaba un SHA de 40 caracteres hexadecimales"
 
+mkdir -p "$HOME/.cache"
+exec 9>"$HOME/.cache/e06-banco-despliegue.lock"
+flock -n 9 || rechazar "ya hay un despliegue en curso"
+
 cd "$REPO"
-git fetch --quiet origin
-git merge-base --is-ancestor "$SHA" origin/main || rechazar "$SHA no está en main"
-# Solo se despliegan commits firmados con una clave de la lista, que vive fuera del repo.
-git -c gpg.ssh.allowedSignersFile="$FIRMANTES" verify-commit "$SHA" 2>/dev/null \
+# Solo la rama, sin tags, y comparando contra la ref completa: un tag llamado "origin/main"
+# tendría prioridad sobre la rama remota si se usara el nombre corto.
+git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main
+git merge-base --is-ancestor "$SHA" refs/remotes/origin/main || rechazar "$SHA no está en main"
+
+# Solo firmas SSH de la lista, que vive fuera del repo; nada de llaveros GPG o X.509 del VPS.
+git cat-file commit "$SHA" | grep -q '^gpgsig -----BEGIN SSH SIGNATURE-----' \
+    || rechazar "$SHA no tiene una firma SSH"
+git -c gpg.ssh.allowedSignersFile="$FIRMANTES" \
+    -c gpg.openpgp.program=false -c gpg.x509.program=false \
+    verify-commit "$SHA" 2>/dev/null \
     || rechazar "$SHA no está firmado por un firmante permitido"
 
 git checkout --quiet --detach "$SHA"

@@ -12,7 +12,13 @@ RAIZ = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(autouse=True)
 def entorno_limpio(monkeypatch):
-    for variable in ("URL_BD", "URL_BD_PROPIETARIO", "ORIGENES_CORS"):
+    for variable in (
+        "URL_BD",
+        "URL_BD_PROPIETARIO",
+        "ORIGENES_CORS",
+        "TIMEOUT_BLOQUEO_MS",
+        "TIMEOUT_CONSULTA_MS",
+    ):
         monkeypatch.delenv(variable, raising=False)
 
 
@@ -63,6 +69,26 @@ def test_rechaza_url_del_propietario_sin_driver_asyncpg():
             url_bd=URL_VALIDA,
             url_bd_propietario="postgresql://dueno:clave@postgres:5432/banco",
         )
+
+
+def test_lee_los_timeouts_del_entorno(monkeypatch):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv("TIMEOUT_BLOQUEO_MS", "1234")
+    monkeypatch.setenv("TIMEOUT_CONSULTA_MS", "5678")
+
+    configuracion = Configuracion(_env_file=None)
+
+    assert (configuracion.timeout_bloqueo_ms, configuracion.timeout_consulta_ms) == (1234, 5678)
+
+
+@pytest.mark.parametrize("variable", ["TIMEOUT_BLOQUEO_MS", "TIMEOUT_CONSULTA_MS"])
+@pytest.mark.parametrize("valor", ["0", "-1"])
+def test_rechaza_timeouts_que_no_son_positivos_porque_0_los_desactiva(monkeypatch, variable, valor):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv(variable, valor)
+
+    with pytest.raises(ValidationError, match=variable.lower()):
+        Configuracion(_env_file=None)
 
 
 def test_lee_origenes_cors_separados_por_coma(monkeypatch):

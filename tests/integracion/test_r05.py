@@ -199,6 +199,11 @@ async def test_si_tambien_falla_el_registro_de_la_r05_responde_503_sin_dejar_ras
 # --- timeouts de la BD ---
 
 
+def test_esperar_una_conexion_libre_del_pool_toma_a_lo_mas_5_segundos(app):
+    # Por defecto serían 30 s, lo mismo que el timeout de nginx: la API debe responder antes.
+    assert app.state.motor.pool.timeout() == 5
+
+
 async def test_la_app_usa_timeouts_de_5_y_10_segundos_por_defecto(app):
     async with app.state.fabrica_sesiones() as sesion:
         assert await sesion.scalar(text("SHOW lock_timeout")) == "5s"

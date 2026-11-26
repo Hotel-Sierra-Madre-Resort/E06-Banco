@@ -21,6 +21,9 @@ def crear_motor(
     return create_async_engine(
         url_bd.get_secret_value(),
         pool_pre_ping=True,
+        # Los 30 s por defecto igualan el timeout de nginx: con el pool agotado, el cliente
+        # recibiría un 504 de nginx en vez del 503 de la API.
+        pool_timeout=5,
         connect_args={"server_settings": timeouts},
     )
 

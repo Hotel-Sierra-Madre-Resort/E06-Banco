@@ -40,7 +40,7 @@ Necesitas Docker con Docker Compose.
 ```bash
 cp .env.example .env
 docker compose up -d --build
-docker compose exec api python -m app.semilla
+docker compose run --rm migraciones python -m app.semilla
 ```
 
 Después abre http://localhost:8080/docs.
@@ -128,7 +128,10 @@ tests/           pruebas unitarias y de integración
 
 ## Estado
 
-Ya está terminada la primera fase: el servicio de la API, que corre en local. Lo que sigue:
+El servicio está en producción en https://banco-smr.kodicx.dev (el contrato, en [`/docs`](https://banco-smr.kodicx.dev/docs)). Para probarlo desde Postman, importa la colección y elige el entorno de producción.
 
-- **Fase 2:** CI/CD y despliegue en `https://banco-smr.kodicx.dev`, con pruebas de interconectividad en Postman.
+Cada merge a `main` se despliega solo: el CI corre las pruebas y, si pasan, un workflow despliega en el servidor y corre la colección contra producción.
+
+- **Fase 1:** el servicio de la API. Terminada.
+- **Fase 2:** CI/CD, producción y pruebas de interconectividad. Terminada; falta la revisión de la docente.
 - **Fase 3:** consulta de transacciones, bitácora y autenticación, junto con los demás equipos.
