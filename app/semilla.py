@@ -18,6 +18,8 @@ FECHA_APERTURA = date(2026, 1, 1)
 CON_FONDOS = Decimal("50000.00")
 SALDO_BAJO = Decimal("100.00")
 SIN_SALDO = Decimal("0.00")
+# Los RFC ficticios de la semilla: "FIC" + "PR8" o la clave del sistema + 7 dígitos.
+PATRON_RFC_DE_LA_SEMILLA = rf"^FIC(PR8|{'|'.join(SistemaSolicitante)})[0-9]{{7}}$"
 
 
 @dataclass(frozen=True)
@@ -196,11 +198,11 @@ async def guardar_cuenta(conexion: AsyncConnection, cuenta: CuentaSemilla, id_cl
 
 
 async def borrar_clientes_que_ya_no_estan_en_la_semilla(conexion: AsyncConnection) -> None:
-    # Al cambiar la semilla, un cliente suyo (RFC "FIC…") puede quedarse sin cuentas,
-    # como los "Titular pendiente" cuando las cuentas pasaron al líder del equipo.
+    # Al cambiar la semilla, un cliente suyo puede quedarse sin cuentas, como los "Titular
+    # pendiente" cuando las cuentas pasaron al líder. Solo se tocan RFC con su formato exacto.
     await conexion.execute(
         delete(Cliente).where(
-            Cliente.rfc.like("FIC%"),
+            Cliente.rfc.regexp_match(PATRON_RFC_DE_LA_SEMILLA),
             Cliente.rfc.not_in([cliente.rfc for cliente in CLIENTES]),
             ~exists().where(Cuenta.id_cliente == Cliente.id_cliente),
         )

@@ -144,6 +144,14 @@ async def test_no_borra_clientes_sin_cuentas_que_no_son_de_la_semilla(motor):
     assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'XAXX010101000'") == [(1,)]
 
 
+async def test_no_borra_un_cliente_real_cuyo_rfc_empieza_con_fic(motor):
+    await insertar_cliente(motor, "FICA800101AB1", "Cliente con RFC que empieza con FIC")
+
+    await cargar_semilla(motor)
+
+    assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'FICA800101AB1'") == [(1,)]
+
+
 async def test_no_borra_un_cliente_retirado_de_la_semilla_que_todavia_tiene_cuentas(motor):
     id_retirado = await insertar_cliente(motor, "FICRES0000009", "Cliente retirado")
     await insertar_cuenta(motor, "1234567890", id_retirado, "10.00")
