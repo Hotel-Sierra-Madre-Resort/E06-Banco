@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.dominio import CodigoRechazo, SistemaSolicitante
+from app.dominio import CodigoRechazo, SistemaSolicitante, TipoOperacion
 from app.servicios.reglas import validar_solicitud
 
 OBLIGATORIOS = [
@@ -155,6 +155,35 @@ def test_cada_sistema_con_su_propio_folio_es_valido(sistema):
     )
 
     assert validada.rechazo is None
+
+
+# --- tipo de operación ---
+
+
+def test_solicitud_valida_trae_su_tipo_de_operacion():
+    assert validar_solicitud(solicitud()).tipo_operacion is TipoOperacion.TRANSFERENCIA
+
+
+def test_sin_destino_es_retiro():
+    assert validar_solicitud(sin("cuenta_destino")).tipo_operacion is TipoOperacion.RETIRO
+
+
+def test_destino_igual_al_origen_es_deposito():
+    validada = validar_solicitud(solicitud(cuenta_destino="3514126802"))
+
+    assert (validada.rechazo, validada.tipo_operacion) == (None, TipoOperacion.DEPOSITO)
+
+
+def test_destino_mal_escrito_se_registra_como_transferencia_rechazada():
+    validada = validar_solicitud(solicitud(cuenta_destino=8103021410))
+
+    assert validada.rechazo is CodigoRechazo.R06
+    assert validada.tipo_operacion is TipoOperacion.TRANSFERENCIA
+    assert validada.cuenta_destino is None
+
+
+def test_objeto_vacio_se_registra_como_retiro():
+    assert validar_solicitud({}).tipo_operacion is TipoOperacion.RETIRO
 
 
 # --- sistema_solicitante ---

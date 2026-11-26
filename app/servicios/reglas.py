@@ -1,10 +1,18 @@
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import TypeIs
 
-from app.dominio import ZONA_HORARIA, CodigoRechazo, SistemaSolicitante
+from app.dominio import (
+    ZONA_HORARIA,
+    CodigoRechazo,
+    EstatusCuenta,
+    SistemaSolicitante,
+    TipoOperacion,
+)
 
 PATRON_FOLIO = re.compile(rf"({'|'.join(SistemaSolicitante)})-[0-9]{{4}}-[0-9]{{6}}")
 PATRON_CUENTA = re.compile(r"[0-9]{10}")
@@ -15,9 +23,18 @@ LIMITE_IMPORTE = Decimal("1E10")
 
 
 @dataclass(frozen=True)
+class CuentaConsultada:
+    numero_cuenta: str
+    estatus: EstatusCuenta
+    saldo: Decimal
+    titular: str
+
+
+@dataclass(frozen=True)
 class SolicitudValidada:
     folio_solicitud: str | None
     sistema_solicitante: SistemaSolicitante | None
+    tipo_operacion: TipoOperacion
     fecha_hora_solicitud: datetime | None
     cuenta_origen: str | None
     cuenta_destino: str | None
@@ -29,6 +46,45 @@ class SolicitudValidada:
     @property
     def rechazo(self) -> CodigoRechazo | None:
         return CodigoRechazo.R06 if self.campos_invalidos else None
+
+
+def deducir_tipo_operacion(cuenta_origen: object, cuenta_destino: object) -> TipoOperacion:
+    if cuenta_destino in (None, ""):
+        return TipoOperacion.RETIRO
+    if cuenta_destino == cuenta_origen:
+        return TipoOperacion.DEPOSITO
+    return TipoOperacion.TRANSFERENCIA
+
+
+def normalizar_titular(nombre: str) -> str:
+    descompuesto = unicodedata.normalize("NFKD", nombre)
+    sin_acentos = "".join(
+        caracter for caracter in descompuesto if not unicodedata.combining(caracter)
+    )
+    return " ".join(sin_acentos.split()).casefold()
+
+
+def esta_activa(cuenta: CuentaConsultada | None) -> TypeIs[CuentaConsultada]:
+    return cuenta is not None and cuenta.estatus == EstatusCuenta.ACTIVA
+
+
+def evaluar_cuentas(
+    tipo: TipoOperacion,
+    origen: CuentaConsultada | None,
+    destino: CuentaConsultada | None,
+    titular: str,
+    importe: Decimal,
+) -> CodigoRechazo | None:
+    """Devuelve el primer rechazo en el orden R01, R04, R02, R03, o None si se aprueba."""
+    if not esta_activa(origen):
+        return CodigoRechazo.R01
+    if normalizar_titular(titular) != normalizar_titular(origen.titular):
+        return CodigoRechazo.R04
+    if tipo == TipoOperacion.TRANSFERENCIA and not esta_activa(destino):
+        return CodigoRechazo.R02
+    if tipo != TipoOperacion.DEPOSITO and origen.saldo < importe:
+        return CodigoRechazo.R03
+    return None
 
 
 def capturar_texto(valor: object, largo_maximo: int) -> str | None:
@@ -73,7 +129,7 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
     sistema = capturar_sistema(datos.get("sistema_solicitante"))
     fecha_hora = capturar_fecha_hora(datos.get("fecha_hora"))
     origen = capturar_texto(datos.get("cuenta_origen"), 10)
-    destino_ausente = datos.get("cuenta_destino") in (None, "")
+    tipo = deducir_tipo_operacion(datos.get("cuenta_origen"), datos.get("cuenta_destino"))
     destino = capturar_texto(datos.get("cuenta_destino"), 10) or None
     titular = capturar_texto(datos.get("titular_origen"), 120)
     importe = capturar_importe(datos.get("importe"))
@@ -88,7 +144,7 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
         invalidos.add("fecha_hora")
     if not es_cuenta(origen):
         invalidos.add("cuenta_origen")
-    if not destino_ausente and not es_cuenta(destino):
+    if tipo != TipoOperacion.RETIRO and not es_cuenta(destino):
         invalidos.add("cuenta_destino")
     if not (titular and titular.strip()):
         invalidos.add("titular_origen")
@@ -100,6 +156,7 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
     return SolicitudValidada(
         folio_solicitud=folio,
         sistema_solicitante=sistema,
+        tipo_operacion=tipo,
         fecha_hora_solicitud=fecha_hora,
         cuenta_origen=origen,
         cuenta_destino=destino,
