@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,20 +15,19 @@ def restriccion_violada(error: IntegrityError) -> str | None:
     return getattr(error.orig.__cause__, "constraint_name", None)
 
 
+def por_folio_solicitud(folio_solicitud: str) -> Select[tuple[Transaccion]]:
+    return select(Transaccion).where(Transaccion.folio_solicitud == folio_solicitud)
+
+
 class RepositorioTransacciones:
     def __init__(self, sesion: AsyncSession) -> None:
         self.sesion = sesion
 
     async def buscar_por_folio_solicitud(self, folio_solicitud: str) -> Transaccion | None:
-        return await self.sesion.scalar(
-            select(Transaccion).where(Transaccion.folio_solicitud == folio_solicitud)
-        )
+        return await self.sesion.scalar(por_folio_solicitud(folio_solicitud))
 
     async def obtener_por_folio_solicitud(self, folio_solicitud: str) -> Transaccion:
-        resultado = await self.sesion.scalars(
-            select(Transaccion).where(Transaccion.folio_solicitud == folio_solicitud)
-        )
-        return resultado.one()
+        return (await self.sesion.scalars(por_folio_solicitud(folio_solicitud))).one()
 
     async def reservar_folio_operacion(self, fecha_hora: datetime) -> str:
         numero = await self.sesion.scalar(folio_operacion_seq.next_value())

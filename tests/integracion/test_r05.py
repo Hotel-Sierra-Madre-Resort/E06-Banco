@@ -161,8 +161,8 @@ async def test_otra_restriccion_violada_al_registrar_es_r05_y_no_folio_repetido(
         ya_fallo = False
 
         async def registrar(self, transaccion, movimientos) -> None:
-            if not TransaccionesQueViolanLaFkUnaVez.ya_fallo:
-                TransaccionesQueViolanLaFkUnaVez.ya_fallo = True
+            if not self.ya_fallo:
+                self.ya_fallo = True
                 transaccion.codigo_rechazo = "R99"
                 transaccion.estatus = "RECHAZADA"
             await super().registrar(transaccion, movimientos)

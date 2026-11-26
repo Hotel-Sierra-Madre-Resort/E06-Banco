@@ -3,11 +3,9 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import text
 
 from app.dominio import ZONA_HORARIA
-
-URL = "/api/transacciones"
+from tests.integracion.datos import URL, contar, transaccion_guardada
 
 
 def solicitud_r06(**cambios: object) -> dict[str, object]:
@@ -22,11 +20,6 @@ def solicitud_r06(**cambios: object) -> dict[str, object]:
         "concepto": "Pago de visita guiada",
         **cambios,
     }
-
-
-async def contar(motor, tabla: str) -> int:
-    async with motor.connect() as conexion:
-        return await conexion.scalar(text(f"SELECT count(*) FROM {tabla}"))
 
 
 # --- 400 JSON_INVALIDO ---
@@ -95,8 +88,7 @@ async def test_r06_registra_la_transaccion_sin_movimientos(cliente, motor):
 async def test_r06_guarda_los_campos_capturados(cliente, motor):
     await cliente.post(URL, json=solicitud_r06(sistema_solicitante="XXX"))
 
-    async with motor.connect() as conexion:
-        fila = (await conexion.execute(text("SELECT * FROM transaccion"))).one()
+    fila = await transaccion_guardada(motor)
 
     assert fila.folio_solicitud is None
     assert fila.sistema_solicitante is None
