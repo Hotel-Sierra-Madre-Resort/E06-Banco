@@ -1,0 +1,73 @@
+name: Despliegue
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit de main a desplegar (40 caracteres); sirve para volver a una versión anterior
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: despliegue
+  cancel-in-progress: false
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+
+jobs:
+  desplegar:
+    name: Desplegar en el VPS
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: produccion
+      url: https://banco-smr.kodicx.dev/docs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Comprobar que el commit es de main
+        run: |
+          if ! printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "El SHA debe tener 40 caracteres hexadecimales: $SHA" >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$SHA" origin/main
+      - name: Preparar la clave SSH
+        env:
+          VPS_CLAVE_SSH: ${{ secrets.VPS_CLAVE_SSH }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_CLAVE_SSH" > ~/.ssh/despliegue
+          chmod 600 ~/.ssh/despliegue
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Checkout del commit y despliegue en el VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USUARIO: ${{ secrets.VPS_USUARIO }}
+        run: |
+          ssh -i ~/.ssh/despliegue -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USUARIO@$VPS_HOST" \
+            "cd /opt/E06-Banco && git fetch --quiet origin && git checkout --quiet --detach $SHA && sh docker/desplegar.sh"
+
+  interconectividad:
+    name: Colección de Postman contra producción
+    needs: desplegar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+      - run: >-
+          npx --yes newman@6.2.3 run postman/banco.postman_collection.json
+          -e postman/produccion.postman_environment.json
