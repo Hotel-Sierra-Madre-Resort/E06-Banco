@@ -127,6 +127,41 @@ async def test_incluye_una_cuenta_inactiva(motor):
     assert await consultar(motor, "SELECT 1 FROM cuenta WHERE estatus = 'INACTIVA'") == [(1,)]
 
 
+async def insertar_cliente(motor, rfc: str, nombre: str) -> int:
+    async with motor.begin() as conexion:
+        return await conexion.scalar(
+            text(
+                "INSERT INTO cliente (nombre, tipo_cliente, rfc, correo) "
+                "VALUES (:nombre, 'GENERAL', :rfc, 'x@example.com') RETURNING id_cliente"
+            ),
+            {"nombre": nombre, "rfc": rfc},
+        )
+
+
+async def test_no_borra_clientes_sin_cuentas_que_no_son_de_la_semilla(motor):
+    await insertar_cliente(motor, "XAXX010101000", "Cliente dado de alta aparte")
+
+    await cargar_semilla(motor)
+
+    assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'XAXX010101000'") == [(1,)]
+
+
+async def test_no_borra_un_cliente_retirado_de_la_semilla_que_todavia_tiene_cuentas(motor):
+    id_retirado = await insertar_cliente(motor, "FICRES0000009", "Cliente retirado")
+    async with motor.begin() as conexion:
+        await conexion.execute(
+            text(
+                "INSERT INTO cuenta (numero_cuenta, id_cliente, saldo, fecha_apertura) "
+                "VALUES ('1234567890', :id, 10.00, '2026-01-01')"
+            ),
+            {"id": id_retirado},
+        )
+
+    await cargar_semilla(motor)
+
+    assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'FICRES0000009'") == [(1,)]
+
+
 async def test_solo_usa_nombres_del_pr8_de_los_lideres_y_de_las_areas(motor):
     await cargar_semilla(motor)
 
