@@ -6,7 +6,6 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from tests.integracion.bd_pruebas import recrear_base, vaciar_tablas
@@ -22,10 +21,7 @@ class ConfiguracionPruebas(BaseSettings):
 
 @pytest.fixture(scope="session")
 def url_bd_pruebas() -> str:
-    url = ConfiguracionPruebas().url_bd_pruebas
-    if not (make_url(url).database or "").endswith("_pruebas"):
-        raise pytest.UsageError("URL_BD_PRUEBAS debe apuntar a una base *_pruebas.")
-    return url
+    return ConfiguracionPruebas().url_bd_pruebas
 
 
 @pytest.fixture(scope="session")

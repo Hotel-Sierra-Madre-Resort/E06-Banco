@@ -3,7 +3,6 @@ import logging
 from datetime import date, datetime
 from decimal import Decimal
 
-import asyncpg
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
@@ -12,7 +11,7 @@ from sqlalchemy import insert, text
 from sqlalchemy.exc import IntegrityError
 
 from app.modelos import Base
-from tests.integracion.bd_pruebas import dsn_asyncpg
+from tests.integracion.bd_pruebas import conectar
 
 LOGGER_CREADO_ANTES_DE_MIGRAR = logging.getLogger("app.prueba_de_migraciones")
 
@@ -197,14 +196,11 @@ def test_las_migraciones_no_desactivan_los_loggers_existentes():
 
 
 async def objetos_del_esquema(url: str) -> set[str]:
-    conexion = await asyncpg.connect(dsn_asyncpg(url))
-    try:
+    async with conectar(url) as conexion:
         filas = await conexion.fetch(
             "SELECT relname FROM pg_class "
             "WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'S')"
         )
-    finally:
-        await conexion.close()
     return {fila["relname"] for fila in filas}
 
 
