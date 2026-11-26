@@ -7,13 +7,15 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 from app.configuracion import obtener_configuracion
+from app.modelos import Base
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
 
-# configparser interpreta "%".
-config.set_main_option("sqlalchemy.url", obtener_configuracion().url_bd.replace("%", "%%"))
+# Los tests pasan su propia URL; configparser interpreta "%".
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", obtener_configuracion().url_bd.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -24,7 +26,7 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-target_metadata = None
+target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
