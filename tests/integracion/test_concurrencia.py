@@ -7,7 +7,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.repositorios.cuentas import RepositorioCuentas
-from tests.integracion.datos import enviar, saldo, solicitud
+from tests.integracion.datos import contar, enviar, saldo, solicitud
 
 CUENTA_A = "1000000001"
 CUENTA_B = "1000000002"
@@ -58,6 +58,8 @@ async def test_retiros_concurrentes_aprueban_solo_los_que_alcanza_el_saldo(
 
     assert resultados(respuestas) == {"APROBADA": 7, "R03": 13}
     assert await saldo(motor, CUENTA_A) == Decimal("0.00")
+    assert await contar(motor, "transaccion") == 20
+    assert await contar(motor, "movimiento") == 7
 
 
 async def test_transferencias_cruzadas_concurrentes_no_se_bloquean_entre_si(

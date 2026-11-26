@@ -176,6 +176,24 @@ async def test_otra_restriccion_violada_al_registrar_es_r05_y_no_folio_repetido(
     assert await saldo(motor, MARIANA) == Decimal("20000.00")
 
 
+async def test_si_tambien_falla_el_registro_de_la_r05_responde_503_sin_dejar_rastro(
+    app, cliente, motor, cuentas_del_pr8
+):
+    class TransaccionesQueNoPuedenRegistrar(RepositorioTransacciones):
+        async def registrar(self, transaccion, movimientos) -> None:
+            await error_de_postgres(self.sesion)
+
+    inyectar_repositorios(app, transacciones=TransaccionesQueNoPuedenRegistrar)
+
+    respuesta = await enviar(cliente, solicitud())
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
+    assert await contar(motor, "transaccion") == 0
+    assert await saldo(motor, MARIANA) == Decimal("20000.00")
+    assert await saldo(motor, HOTEL) == Decimal("0.00")
+
+
 # --- 503 con la BD caída ---
 
 

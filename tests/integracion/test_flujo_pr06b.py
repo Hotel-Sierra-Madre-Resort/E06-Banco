@@ -94,7 +94,7 @@ async def test_titular_con_otra_capitalizacion_y_acentos_se_aprueba(cliente, cue
     assert respuesta.json()["estatus"] == "APROBADA"
 
 
-# --- rechazadas R01–R04 ---
+# --- rechazadas entre cuentas reales ---
 
 RECHAZOS = [
     pytest.param({"cuenta_origen": "1111111111"}, "R01", id="R01-origen-inexistente"),
@@ -111,6 +111,7 @@ RECHAZOS = [
         id="R03-fondos-insuficientes",
     ),
     pytest.param({"titular_origen": "Luis Fernando Arce Molina"}, "R04", id="R04-titular-distinto"),
+    pytest.param({"importe": Decimal("-100.00")}, "R06", id="R06-importe-negativo"),
 ]
 
 
