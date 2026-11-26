@@ -19,6 +19,7 @@ from app.main import crear_app
 from app.modelos import Cliente, Cuenta
 from tests.integracion import datos
 from tests.integracion.bd_pruebas import recrear_base, vaciar_tablas
+from tests.integracion.contrato import cliente_que_valida_el_contrato
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -68,8 +69,7 @@ async def app(url_bd_pruebas: str) -> AsyncIterator[FastAPI]:
 
 @pytest.fixture
 async def cliente(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    transporte = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transporte, base_url="http://prueba") as cliente:
+    async with cliente_que_valida_el_contrato(app) as cliente:
         yield cliente
 
 

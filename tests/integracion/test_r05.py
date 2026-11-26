@@ -3,7 +3,6 @@ from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Annotated
 
-import httpx
 import pytest
 from fastapi import Depends
 from sqlalchemy import text
@@ -16,6 +15,7 @@ from app.main import crear_app
 from app.repositorios.cuentas import RepositorioCuentas
 from app.repositorios.transacciones import RepositorioTransacciones
 from app.servicios.procesador import ProcesadorTransacciones
+from tests.integracion.contrato import cliente_que_valida_el_contrato
 from tests.integracion.datos import (
     HOTEL,
     MARIANA,
@@ -185,8 +185,7 @@ async def cliente_sin_bd():
         _env_file=None, url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas"
     )
     app = crear_app(sin_bd)
-    transporte = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transporte, base_url="http://prueba") as cliente:
+    async with cliente_que_valida_el_contrato(app) as cliente:
         yield cliente
     await app.state.motor.dispose()
 

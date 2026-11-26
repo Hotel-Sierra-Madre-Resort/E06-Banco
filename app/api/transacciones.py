@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bd import obtener_sesion
-from app.esquemas import EdoTransf, Error, RespuestaJSONDecimal
+from app.esquemas import CUERPO_SOLTRANSF, EdoTransf, Error, RespuestaJSONDecimal
 from app.repositorios.cuentas import RepositorioCuentas
 from app.repositorios.transacciones import RepositorioTransacciones
 from app.servicios.procesador import ProcesadorTransacciones
@@ -42,7 +42,27 @@ def leer_objeto_json(cuerpo: bytes) -> dict[str, object] | None:
     return datos if isinstance(datos, dict) else None
 
 
-@router.post("", response_class=RespuestaJSONDecimal)
+@router.post(
+    "",
+    response_class=RespuestaJSONDecimal,
+    summary="Procesar una transacción (SolTransf 8 → EdoTransf 9)",
+    operation_id="procesarTransaccion",
+    openapi_extra=CUERPO_SOLTRANSF,
+    responses={
+        200: {
+            "model": EdoTransf,
+            "description": "Transacción registrada: APROBADA, o RECHAZADA con su código R01–R06.",
+        },
+        400: {
+            "model": Error,
+            "description": "El cuerpo no es un objeto JSON válido; no se registra nada.",
+        },
+        503: {
+            "model": Error,
+            "description": "La base de datos no está disponible ni para registrar la R05.",
+        },
+    },
+)
 async def procesar_transaccion(
     request: Request,
     procesador: Annotated[ProcesadorTransacciones, Depends(obtener_procesador)],

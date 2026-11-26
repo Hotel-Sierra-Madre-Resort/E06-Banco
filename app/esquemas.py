@@ -1,13 +1,20 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
 import simplejson
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, field_serializer
+from pydantic import BaseModel, Field, WithJsonSchema, field_serializer
 
-from app.dominio import ZONA_HORARIA, CodigoRechazo, Estatus, TipoOperacion
+from app.dominio import ZONA_HORARIA, CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
 from app.modelos import Transaccion
+from app.servicios.reglas import PATRON_CUENTA, PATRON_FOLIO
+
+NumeroCuenta = Annotated[
+    str, Field(pattern=f"^{PATRON_CUENTA.pattern}$", min_length=10, max_length=10)
+]
+FechaHora = Annotated[datetime, WithJsonSchema({"type": "string", "format": "date-time"})]
+ImporteJSON = Annotated[Decimal, WithJsonSchema({"type": "number", "format": "double"})]
 
 
 class RespuestaJSONDecimal(JSONResponse):
@@ -17,14 +24,73 @@ class RespuestaJSONDecimal(JSONResponse):
         return simplejson.dumps(content, use_decimal=True, ensure_ascii=False).encode("utf-8")
 
 
+class SolTransf(BaseModel):
+    """Solo documenta el cuerpo: el endpoint lo lee crudo para responder R06 y no 422."""
+
+    folio_solicitud: str = Field(max_length=20, pattern=f"^{PATRON_FOLIO.pattern}$")
+    sistema_solicitante: Annotated[
+        SistemaSolicitante, WithJsonSchema({"type": "string", "enum": list(SistemaSolicitante)})
+    ]
+    fecha_hora: FechaHora
+    cuenta_origen: NumeroCuenta
+    cuenta_destino: NumeroCuenta | None = None
+    titular_origen: str = Field(max_length=120)
+    importe: Annotated[
+        Decimal, WithJsonSchema({"type": "number", "format": "double", "multipleOf": 0.01})
+    ]
+    concepto: str = Field(default=None, max_length=100)
+
+
+EJEMPLOS_SOLTRANSF = {
+    "transferencia": {
+        "summary": "Pago de anticipo de reservación (RES)",
+        "value": {
+            "folio_solicitud": "RES-2026-000001",
+            "sistema_solicitante": "RES",
+            "fecha_hora": "2026-11-15T09:04:12-07:00",
+            "cuenta_origen": "3514126802",
+            "cuenta_destino": "8103021410",
+            "titular_origen": "Mariana Salcido Ruiz",
+            "importe": 16650.00,
+            "concepto": "Pago reservación SMR-2026-00142",
+        },
+    },
+    "fondos_insuficientes": {
+        "summary": "Cuenta origen sin saldo suficiente (RES)",
+        "value": {
+            "folio_solicitud": "RES-2026-000002",
+            "sistema_solicitante": "RES",
+            "fecha_hora": "2026-11-17T10:41:03-07:00",
+            "cuenta_origen": "7448067658",
+            "cuenta_destino": "8103021410",
+            "titular_origen": "Luis Fernando Arce Molina",
+            "importe": 3800.00,
+            "concepto": "Pago reservación SMR-2026-00151",
+        },
+    },
+}
+
+CUERPO_SOLTRANSF = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/json": {
+                "schema": SolTransf.model_json_schema(),
+                "examples": EJEMPLOS_SOLTRANSF,
+            }
+        },
+    }
+}
+
+
 class EdoTransf(BaseModel):
-    folio_operacion: str
-    folio_solicitud: str | None
-    fecha_hora: datetime
+    folio_operacion: str = Field(pattern=r"^OP-[0-9]{4}-[0-9]{6}$")
+    folio_solicitud: str | None = Field(max_length=20)
+    fecha_hora: FechaHora
     tipo_operacion: TipoOperacion
-    cuenta_origen: str | None
-    cuenta_destino: str | None
-    importe: Decimal | None
+    cuenta_origen: NumeroCuenta | None
+    cuenta_destino: NumeroCuenta | None
+    importe: ImporteJSON | None
     estatus: Estatus
     codigo_rechazo: CodigoRechazo | None
 
