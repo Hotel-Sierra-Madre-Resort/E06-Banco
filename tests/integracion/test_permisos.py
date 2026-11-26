@@ -42,6 +42,9 @@ async def test_el_rol_de_la_app_no_es_dueno_de_ninguna_tabla(motor):
         "VALUES ('0000000000', 1, '2026-01-01')",
         "DELETE FROM codigo_rechazo",
         "ALTER SEQUENCE folio_operacion_2026_seq RESTART",
+        "SELECT setval('folio_operacion_2026_seq', 1)",
+        "UPDATE cuenta SET estatus = 'INACTIVA'",
+        "UPDATE cuenta SET id_cliente = 1",
     ],
 )
 async def test_el_rol_de_la_app_no_puede_cambiar_el_esquema_ni_borrar_datos(motor, sentencia):
@@ -54,3 +57,27 @@ async def test_el_rol_de_la_app_no_puede_cambiar_el_esquema_ni_borrar_datos(moto
 async def test_la_app_atiende_con_el_rol_de_la_app(app):
     async with app.state.fabrica_sesiones() as sesion:
         assert await sesion.scalar(text("SELECT current_user")) == ROL_DE_LA_APP
+
+
+async def test_el_rol_de_la_app_solo_puede_cambiar_el_saldo_de_una_cuenta(motor):
+    async with motor.begin() as conexion:
+        await conexion.execute(text(f"SET LOCAL ROLE {ROL_DE_LA_APP}"))
+        await conexion.execute(text("UPDATE cuenta SET saldo = saldo"))
+
+
+async def test_el_rol_de_la_app_puede_usar_todas_las_secuencias_de_folios(motor):
+    async with motor.connect() as conexion:
+        sin_permiso = await conexion.scalar(
+            text(
+                "SELECT count(*) FROM pg_sequences WHERE sequencename LIKE 'folio_operacion_%_seq' "
+                "AND NOT has_sequence_privilege(:r, sequencename, 'USAGE')"
+            ),
+            {"r": ROL_DE_LA_APP},
+        )
+        total = await conexion.scalar(
+            text(
+                "SELECT count(*) FROM pg_sequences WHERE sequencename LIKE 'folio_operacion_%_seq'"
+            )
+        )
+
+    assert (total, sin_permiso) == (5, 0)
