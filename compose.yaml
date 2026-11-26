@@ -19,11 +19,23 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # El único servicio con la credencial del dueño del esquema: aplica las migraciones y termina.
+  # La semilla también corre aquí: docker compose run --rm migraciones python -m app.semilla
+  migraciones:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      URL_BD: postgresql+asyncpg://banco_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      URL_BD_PROPIETARIO: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build: .
     environment:
       URL_BD: postgresql+asyncpg://banco_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      URL_BD_PROPIETARIO: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       ORIGENES_CORS: ${ORIGENES_CORS:-}
       TIMEOUT_BLOQUEO_MS: ${TIMEOUT_BLOQUEO_MS:-5000}
       TIMEOUT_CONSULTA_MS: ${TIMEOUT_CONSULTA_MS:-10000}
@@ -32,6 +44,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migraciones:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   nginx:

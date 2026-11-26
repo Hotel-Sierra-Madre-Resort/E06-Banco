@@ -1,8 +1,7 @@
 #!/bin/sh
 set -e
 
-alembic upgrade head
-
+# Las migraciones las aplica el servicio migraciones antes de que arranque la API.
 # uvicorn toma FORWARDED_ALLOW_IPS del entorno.
 exec uvicorn --factory app.main:crear_app \
     --host 0.0.0.0 --port 8000 \

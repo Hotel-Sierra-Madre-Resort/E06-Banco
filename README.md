@@ -40,7 +40,7 @@ Necesitas Docker con Docker Compose.
 ```bash
 cp .env.example .env
 docker compose up -d --build
-docker compose exec api python -m app.semilla
+docker compose run --rm migraciones python -m app.semilla
 ```
 
 Después abre http://localhost:8080/docs.
