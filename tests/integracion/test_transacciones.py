@@ -98,7 +98,7 @@ async def test_r06_guarda_los_campos_capturados(cliente, motor):
     async with motor.connect() as conexion:
         fila = (await conexion.execute(text("SELECT * FROM transaccion"))).one()
 
-    assert fila.folio_solicitud == "VST-2026-000001"
+    assert fila.folio_solicitud is None
     assert fila.sistema_solicitante is None
     assert fila.fecha_hora_solicitud == datetime(2026, 11, 18, 18, 26, 39)
     assert fila.concepto == "Pago de visita guiada"

@@ -123,10 +123,15 @@ def test_folio_con_formato_invalido_es_r06(folio):
     assert validada.campos_invalidos == {"folio_solicitud"}
 
 
-def test_folio_con_formato_invalido_que_cabe_se_captura():
-    assert (
-        validar_solicitud(solicitud(folio_solicitud="RES-2026-1")).folio_solicitud == "RES-2026-1"
-    )
+@pytest.mark.parametrize("folio", ["", "RES-2026-1", "res-2026-000001", "VST-2026-000001"])
+def test_folio_invalido_no_se_captura_para_no_chocar_con_el_de_otro_sistema(folio):
+    assert validar_solicitud(solicitud(folio_solicitud=folio)).folio_solicitud is None
+
+
+def test_folio_sin_sistema_no_se_captura():
+    validada = validar_solicitud(solicitud(sistema_solicitante=None))
+
+    assert validada.folio_solicitud is None
 
 
 def test_folio_que_no_cabe_en_su_columna_no_se_captura():
@@ -146,6 +151,7 @@ def test_prefijo_del_folio_distinto_al_sistema_es_r06():
 
     assert validada.campos_invalidos == {"folio_solicitud"}
     assert validada.sistema_solicitante is SistemaSolicitante.RES
+    assert validada.folio_solicitud is None
 
 
 @pytest.mark.parametrize("sistema", list(SistemaSolicitante))

@@ -1,5 +1,4 @@
 import logging
-from collections.abc import Mapping
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +11,6 @@ from app.servicios.reglas import (
     SolicitudValidada,
     evaluar_cuentas,
     movimientos_de,
-    validar_solicitud,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,9 +31,8 @@ class ProcesadorTransacciones:
         self.cuentas = cuentas
         self.transacciones = transacciones
 
-    async def procesar(self, datos: Mapping[str, object]) -> Transaccion:
+    async def procesar(self, solicitud: SolicitudValidada) -> Transaccion:
         """Procesa cada folio_solicitud una vez; si se repite, devuelve el comprobante original."""
-        solicitud = validar_solicitud(datos)
         try:
             return await self.procesar_solicitud(solicitud)
         except FolioSolicitudRepetido:
@@ -51,7 +48,7 @@ class ProcesadorTransacciones:
 
     async def comprobante_original(self, solicitud: SolicitudValidada) -> Transaccion:
         """Otra solicitud con el mismo folio se registró al mismo tiempo que esta."""
-        return await self.transacciones.buscar_por_folio_solicitud(solicitud.folio_solicitud)
+        return await self.transacciones.obtener_por_folio_solicitud(solicitud.folio_solicitud)
 
     async def procesar_solicitud(self, solicitud: SolicitudValidada) -> Transaccion:
         async with self.sesion.begin():
@@ -61,7 +58,7 @@ class ProcesadorTransacciones:
                 )
                 if existente is not None:
                     return existente
-            rechazo = solicitud.rechazo or await self.evaluar_cuentas(solicitud)
+            rechazo = solicitud.rechazo or await self.evaluar_cuentas_bloqueadas(solicitud)
             fecha_hora = ahora_en_hermosillo()
             folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
             movimientos = [] if rechazo else await self.aplicar_movimientos(folio, solicitud)
@@ -77,7 +74,9 @@ class ProcesadorTransacciones:
             await self.transacciones.registrar(transaccion, [])
         return transaccion
 
-    async def evaluar_cuentas(self, solicitud: SolicitudValidada) -> CodigoRechazo | None:
+    async def evaluar_cuentas_bloqueadas(
+        self, solicitud: SolicitudValidada
+    ) -> CodigoRechazo | None:
         numeros = {solicitud.cuenta_origen, solicitud.cuenta_destino} - {None}
         cuentas = await self.cuentas.bloquear(numeros)
         return evaluar_cuentas(

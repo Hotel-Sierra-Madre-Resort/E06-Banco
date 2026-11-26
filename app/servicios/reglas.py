@@ -65,6 +65,13 @@ def capturar_sistema(valor: object) -> SistemaSolicitante | None:
     return None
 
 
+def capturar_folio(valor: object, sistema: SistemaSolicitante | None) -> str | None:
+    # Un folio inválido no se guarda: por el UNIQUE, bloquearía el folio legítimo de otro sistema.
+    if isinstance(valor, str) and PATRON_FOLIO.fullmatch(valor) and valor[:3] == sistema:
+        return valor
+    return None
+
+
 def capturar_fecha_hora(valor: object) -> datetime | None:
     if not isinstance(valor, str) or not PATRON_FECHA_HORA.match(valor):
         return None
@@ -101,8 +108,8 @@ def deducir_tipo_operacion(cuenta_origen: object, cuenta_destino: object) -> Tip
 
 def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
     """Captura lo que cabe en cada columna y señala los campos que producen R06."""
-    folio = capturar_texto(datos.get("folio_solicitud"), 20)
     sistema = capturar_sistema(datos.get("sistema_solicitante"))
+    folio = capturar_folio(datos.get("folio_solicitud"), sistema)
     fecha_hora = capturar_fecha_hora(datos.get("fecha_hora"))
     origen = capturar_texto(datos.get("cuenta_origen"), 10)
     tipo = deducir_tipo_operacion(datos.get("cuenta_origen"), datos.get("cuenta_destino"))
@@ -112,7 +119,7 @@ def validar_solicitud(datos: Mapping[str, object]) -> SolicitudValidada:
     concepto = capturar_texto(datos.get("concepto"), 100)
 
     invalidos = set()
-    if not (folio and PATRON_FOLIO.fullmatch(folio) and folio[:3] == sistema):
+    if folio is None:
         invalidos.add("folio_solicitud")
     if sistema is None:
         invalidos.add("sistema_solicitante")
@@ -178,7 +185,7 @@ def movimientos_de(
     tipo: TipoOperacion, cuenta_origen: str, cuenta_destino: str | None
 ) -> list[tuple[TipoMovimiento, str]]:
     match tipo:
-        case TipoOperacion.TRANSFERENCIA:
+        case TipoOperacion.TRANSFERENCIA if cuenta_destino is not None:
             return [
                 (TipoMovimiento.RETIRO, cuenta_origen),
                 (TipoMovimiento.DEPOSITO, cuenta_destino),
@@ -187,3 +194,5 @@ def movimientos_de(
             return [(TipoMovimiento.DEPOSITO, cuenta_origen)]
         case TipoOperacion.RETIRO:
             return [(TipoMovimiento.RETIRO, cuenta_origen)]
+        case _:
+            raise ValueError("Una transferencia necesita cuenta destino")

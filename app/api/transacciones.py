@@ -11,6 +11,7 @@ from app.esquemas import EdoTransf, Error, RespuestaJSONDecimal
 from app.repositorios.cuentas import RepositorioCuentas
 from app.repositorios.transacciones import RepositorioTransacciones
 from app.servicios.procesador import ProcesadorTransacciones
+from app.servicios.reglas import validar_solicitud
 
 router = APIRouter(prefix="/api/transacciones", tags=["Transacciones"])
 
@@ -50,8 +51,9 @@ async def procesar_transaccion(
     if datos is None:
         return RespuestaJSONDecimal(JSON_INVALIDO.model_dump(), status_code=400)
 
+    solicitud = validar_solicitud(datos)
     try:
-        transaccion = await procesador.procesar(datos)
+        transaccion = await procesador.procesar(solicitud)
     except Exception:
         logger.exception("No se pudo registrar la transacción, ni siquiera como R05")
         return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)

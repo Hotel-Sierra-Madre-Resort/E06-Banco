@@ -44,18 +44,24 @@ FALLAS = [
 ]
 
 
+def inyectar_repositorios(
+    app,
+    cuentas: type[RepositorioCuentas] = RepositorioCuentas,
+    transacciones: type[RepositorioTransacciones] = RepositorioTransacciones,
+) -> None:
+    def procesador(sesion: Annotated[AsyncSession, Depends(obtener_sesion)]):
+        return ProcesadorTransacciones(sesion, cuentas(sesion), transacciones(sesion))
+
+    app.dependency_overrides[obtener_procesador] = procesador
+
+
 def inyectar_falla_al_abonar(app, falla: Falla) -> None:
     class CuentasQueFallanAlAbonar(RepositorioCuentas):
         async def abonar(self, numero_cuenta: str, importe: Decimal) -> Decimal:
             await falla(self.sesion)
             raise AssertionError("la falla inyectada debió interrumpir el abono")
 
-    def procesador(sesion: Annotated[AsyncSession, Depends(obtener_sesion)]):
-        return ProcesadorTransacciones(
-            sesion, CuentasQueFallanAlAbonar(sesion), RepositorioTransacciones(sesion)
-        )
-
-    app.dependency_overrides[obtener_procesador] = procesador
+    inyectar_repositorios(app, cuentas=CuentasQueFallanAlAbonar)
 
 
 # --- R05 ---
@@ -146,6 +152,28 @@ async def test_si_otra_solicitud_con_el_folio_se_registra_durante_el_fallo_gana_
 
     assert respuesta.json()["folio_operacion"] == "OP-2026-999999"
     assert await contar(motor, "transaccion") == 1
+
+
+async def test_otra_restriccion_violada_al_registrar_es_r05_y_no_folio_repetido(
+    app, cliente, motor, cuentas_del_pr8
+):
+    class TransaccionesQueViolanLaFkUnaVez(RepositorioTransacciones):
+        ya_fallo = False
+
+        async def registrar(self, transaccion, movimientos) -> None:
+            if not TransaccionesQueViolanLaFkUnaVez.ya_fallo:
+                TransaccionesQueViolanLaFkUnaVez.ya_fallo = True
+                transaccion.codigo_rechazo = "R99"
+                transaccion.estatus = "RECHAZADA"
+            await super().registrar(transaccion, movimientos)
+
+    inyectar_repositorios(app, transacciones=TransaccionesQueViolanLaFkUnaVez)
+
+    respuesta = await enviar(cliente, solicitud())
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["codigo_rechazo"] == "R05"
+    assert await saldo(motor, MARIANA) == Decimal("20000.00")
 
 
 # --- 503 con la BD caída ---

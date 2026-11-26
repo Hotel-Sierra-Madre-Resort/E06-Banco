@@ -24,6 +24,12 @@ class RepositorioTransacciones:
             select(Transaccion).where(Transaccion.folio_solicitud == folio_solicitud)
         )
 
+    async def obtener_por_folio_solicitud(self, folio_solicitud: str) -> Transaccion:
+        resultado = await self.sesion.scalars(
+            select(Transaccion).where(Transaccion.folio_solicitud == folio_solicitud)
+        )
+        return resultado.one()
+
     async def reservar_folio_operacion(self, fecha_hora: datetime) -> str:
         numero = await self.sesion.scalar(folio_operacion_seq.next_value())
         return f"OP-{fecha_hora.year}-{numero:06d}"

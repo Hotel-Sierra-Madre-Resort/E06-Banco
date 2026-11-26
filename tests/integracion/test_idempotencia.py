@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from decimal import Decimal
 
 from tests.integracion.datos import (
@@ -81,8 +82,28 @@ async def test_solicitudes_sin_folio_no_se_consideran_repetidas(cliente, motor):
     assert await contar(motor, "transaccion") == 2
 
 
-async def test_envios_concurrentes_del_mismo_folio_se_procesan_una_vez(
+async def test_folio_enviado_por_otro_sistema_no_bloquea_al_sistema_duenio(
     cliente, motor, cuentas_del_pr8
+):
+    ajena = await enviar(cliente, solicitud(sistema_solicitante="VGS", importe=Decimal("1.00")))
+    legitima = await enviar(cliente, solicitud())
+
+    assert ajena.json()["codigo_rechazo"] == "R06"
+    assert ajena.json()["folio_solicitud"] is None
+    assert legitima.json()["estatus"] == "APROBADA"
+    assert await saldo(motor, MARIANA) == Decimal("3350.00")
+
+
+async def test_folio_vacio_no_se_comparte_entre_solicitudes(cliente, motor):
+    primera = await enviar(cliente, solicitud(folio_solicitud="", importe=Decimal("5.00")))
+    segunda = await enviar(cliente, solicitud(folio_solicitud="", importe=Decimal("7.00")))
+
+    assert primera.json()["folio_operacion"] != segunda.json()["folio_operacion"]
+    assert await contar(motor, "transaccion") == 2
+
+
+async def test_envios_concurrentes_del_mismo_folio_se_procesan_una_vez(
+    cliente, motor, cuentas_del_pr8, caplog
 ):
     respuestas = await asyncio.gather(*(enviar(cliente, solicitud()) for _ in range(10)))
 
@@ -93,6 +114,7 @@ async def test_envios_concurrentes_del_mismo_folio_se_procesan_una_vez(
     assert len(await movimientos(motor)) == 2
     assert await saldo(motor, MARIANA) == Decimal("3350.00")
     assert await saldo(motor, HOTEL) == Decimal("16650.00")
+    assert not [registro for registro in caplog.records if registro.levelno >= logging.ERROR]
 
 
 async def test_envios_concurrentes_de_una_r06_registran_una_sola(cliente, motor):
