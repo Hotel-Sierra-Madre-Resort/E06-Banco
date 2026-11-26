@@ -84,6 +84,16 @@ La semilla crea 28 cuentas:
 
 Las dos cuentas de cliente de cada sistema están a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `app/semilla.py`.
 
+## Colección de Postman
+
+`postman/` tiene una colección con un request por escenario (aprobadas por tipo, R01–R06, folio repetido y JSON inválido) y dos entornos: local y producción. Usa las cuentas de RES de la semilla y genera folios nuevos en cada corrida, así que se puede repetir sin limpiar la base.
+
+```bash
+npx newman run postman/banco.postman_collection.json -e postman/local.postman_environment.json
+```
+
+También se puede importar en Postman y elegir el entorno.
+
 ## Desarrollo y pruebas
 
 Requisitos: Python 3.15 y [uv](https://docs.astral.sh/uv/).
