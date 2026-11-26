@@ -19,10 +19,17 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.6",
 ]
+docs = [
+    "mkdocs-material>=9.8.2",
+]
 
 [tool.ruff]
 line-length = 100
 target-version = "py315"
+
+[tool.ruff.format]
+# Los ejemplos de la guía son para otros equipos: deben correr en Python anteriores a 3.14.
+exclude = ["guia/**"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
