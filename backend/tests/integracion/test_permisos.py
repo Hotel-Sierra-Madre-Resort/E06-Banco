@@ -41,6 +41,9 @@ async def test_el_rol_de_la_app_no_es_dueno_de_ninguna_tabla(motor):
         "INSERT INTO cuenta (numero_cuenta, id_cliente, fecha_apertura) "
         "VALUES ('0000000000', 1, '2026-01-01')",
         "DELETE FROM codigo_rechazo",
+        "INSERT INTO codigo_rechazo (codigo, motivo) VALUES ('R99', 'x')",
+        "UPDATE codigo_rechazo SET motivo = 'x'",
+        "UPDATE movimiento SET importe = 1",
         "ALTER SEQUENCE folio_operacion_2026_seq RESTART",
         "SELECT setval('folio_operacion_2026_seq', 1)",
         "UPDATE cuenta SET estatus = 'INACTIVA'",
@@ -81,3 +84,13 @@ async def test_el_rol_de_la_app_puede_usar_todas_las_secuencias_de_folios(motor)
         )
 
     assert (total, sin_permiso) == (5, 0)
+
+
+async def test_el_rol_de_la_app_puede_consultar_movimientos_y_codigos_de_rechazo(motor):
+    async with motor.begin() as conexion:
+        await conexion.execute(text(f"SET LOCAL ROLE {ROL_DE_LA_APP}"))
+        movimientos = await conexion.scalar(text("SELECT count(*) FROM movimiento"))
+        codigos = await conexion.scalar(text("SELECT count(*) FROM codigo_rechazo"))
+
+    assert movimientos == 0
+    assert codigos == 6

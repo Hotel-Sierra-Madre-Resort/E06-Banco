@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKeyConstraint,
     Identity,
+    Index,
     Numeric,
     PrimaryKeyConstraint,
     String,
@@ -91,6 +92,7 @@ class Transaccion(Base):
             "(estatus = 'RECHAZADA' AND codigo_rechazo IS NOT NULL)",
             name="ck_transaccion_estatus",
         ),
+        Index("ix_transaccion_fecha_hora", "fecha_hora", "folio_operacion"),
     )
 
     folio_operacion: Mapped[str] = mapped_column(CHAR(14))
