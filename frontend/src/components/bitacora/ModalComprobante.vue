@@ -13,6 +13,11 @@ import { etiquetaTipoMovimiento, formatearImporte } from "@/lib/formato";
 
 type PestanaFormato = "FR06-04" | "FR06-03";
 
+const PESTANAS: readonly { id: PestanaFormato; testId: string; etiqueta: string }[] = [
+  { id: "FR06-04", testId: "tab-fr0604", etiqueta: "FR06-04 · Comprobante de Transacción" },
+  { id: "FR06-03", testId: "tab-fr0603", etiqueta: "FR06-03 · Solicitud de Transferencia" },
+];
+
 const props = defineProps<{
   folioOperacion: string | null;
 }>();
@@ -89,34 +94,35 @@ async function cargarDetalle(folio: string): Promise<void> {
   }
 }
 
+function atraparFocoTab(evento: KeyboardEvent): void {
+  if (!dialogoRef.value) return;
+
+  const enfocables = Array.from(
+    dialogoRef.value.querySelectorAll<HTMLElement>(SELECTOR_ENFOCABLES),
+  );
+  if (enfocables.length === 0) return;
+
+  const primero = enfocables[0];
+  const ultimo = enfocables[enfocables.length - 1];
+  const activo = document.activeElement;
+  const dentroDelModal = activo instanceof HTMLElement && dialogoRef.value.contains(activo);
+
+  if (evento.shiftKey && (!dentroDelModal || activo === primero)) {
+    evento.preventDefault();
+    ultimo.focus();
+  } else if (!evento.shiftKey && (!dentroDelModal || activo === ultimo)) {
+    evento.preventDefault();
+    primero.focus();
+  }
+}
+
 function manejarTeclado(evento: KeyboardEvent): void {
   if (props.folioOperacion === null) return;
 
   if (evento.key === "Escape") {
     emit("cerrar");
-    return;
-  }
-
-  if (evento.key === "Tab" && dialogoRef.value) {
-    const enfocables = Array.from(
-      dialogoRef.value.querySelectorAll<HTMLElement>(SELECTOR_ENFOCABLES),
-    );
-    if (enfocables.length === 0) return;
-
-    const primero = enfocables[0];
-    const ultimo = enfocables[enfocables.length - 1];
-    const activo = document.activeElement;
-    const dentroDelModal = activo instanceof HTMLElement && dialogoRef.value.contains(activo);
-
-    if (evento.shiftKey) {
-      if (!dentroDelModal || activo === primero) {
-        evento.preventDefault();
-        ultimo.focus();
-      }
-    } else if (!dentroDelModal || activo === ultimo) {
-      evento.preventDefault();
-      primero.focus();
-    }
+  } else if (evento.key === "Tab") {
+    atraparFocoTab(evento);
   }
 }
 
@@ -238,35 +244,21 @@ onScopeDispose(() => {
             class="inline-flex w-full rounded-md border border-border bg-muted p-1"
           >
             <button
+              v-for="pestana in PESTANAS"
+              :key="pestana.id"
               type="button"
               role="tab"
-              data-testid="tab-fr0604"
-              :aria-selected="pestanaActiva === 'FR06-04' ? 'true' : 'false'"
+              :data-testid="pestana.testId"
+              :aria-selected="pestanaActiva === pestana.id ? 'true' : 'false'"
               :class="[
                 'flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors',
-                pestanaActiva === 'FR06-04'
+                pestanaActiva === pestana.id
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
               ]"
-              @click="pestanaActiva = 'FR06-04'"
+              @click="pestanaActiva = pestana.id"
             >
-              FR06-04 · Comprobante de Transacción
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              data-testid="tab-fr0603"
-              :aria-selected="pestanaActiva === 'FR06-03' ? 'true' : 'false'"
-              :class="[
-                'flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors',
-                pestanaActiva === 'FR06-03'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              ]"
-              @click="pestanaActiva = 'FR06-03'"
-            >
-              FR06-03 · Solicitud de Transferencia
+              {{ pestana.etiqueta }}
             </button>
           </div>
 

@@ -165,6 +165,19 @@ function ajustarTextoUnaLinea(doc: jsPDF, texto: string, anchoMaximo: number): s
   return `${recorte}…`;
 }
 
+function iniciarPaginaBitacora(
+  doc: jsPDF,
+  filtros: EstadoFiltrosBitacora,
+  totalFilas: number,
+  fechaGeneracion: Date,
+): number {
+  const yInicio = dibujarEncabezadoBitacora(doc, filtros, totalFilas, fechaGeneracion);
+  const yFilas = dibujarCabeceraTabla(doc, yInicio);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.3);
+  return yFilas;
+}
+
 export function construirPdfBitacora(
   transacciones: ResumenTransaccion[],
   filtros: EstadoFiltrosBitacora,
@@ -175,19 +188,12 @@ export function construirPdfBitacora(
   const limiteInferiorY = 198;
   const altoFila = 6.5;
 
-  let y = dibujarEncabezadoBitacora(doc, filtros, transacciones.length, fechaGeneracion);
-  y = dibujarCabeceraTabla(doc, y);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.3);
+  let y = iniciarPaginaBitacora(doc, filtros, transacciones.length, fechaGeneracion);
 
   for (let idx = 0; idx < transacciones.length; idx += 1) {
     if (y + altoFila > limiteInferiorY) {
       doc.addPage("letter", "landscape");
-      y = dibujarEncabezadoBitacora(doc, filtros, transacciones.length, fechaGeneracion);
-      y = dibujarCabeceraTabla(doc, y);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.3);
+      y = iniciarPaginaBitacora(doc, filtros, transacciones.length, fechaGeneracion);
     }
 
     const item = transacciones[idx];
@@ -352,6 +358,20 @@ function dibujarCeldaDato(
   doc.text(doc.splitTextToSize(valor, ancho - 7), x + 3.5, y + 9.8);
 }
 
+function dibujarParCeldas(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  anchoCelda: number,
+  alto: number,
+  izquierda: readonly [string, string],
+  derecha: readonly [string, string],
+): number {
+  dibujarCeldaDato(doc, x, y, anchoCelda, alto, izquierda[0], izquierda[1]);
+  dibujarCeldaDato(doc, x + anchoCelda, y, anchoCelda, alto, derecha[0], derecha[1]);
+  return y + alto;
+}
+
 function dibujarFilaColumnas(
   doc: jsPDF,
   x: number,
@@ -410,6 +430,70 @@ function dibujarCasillasFila(
   }
 }
 
+function dibujarSeccionMovimientos(
+  doc: jsPDF,
+  detalle: DetalleTransaccion,
+  margenX: number,
+  anchoTotal: number,
+  yInicial: number,
+): void {
+  let y = dibujarBandaSeccion(doc, "MOVIMIENTOS GENERADOS", margenX, anchoTotal, yInicial);
+
+  if (detalle.movimientos.length === 0) {
+    doc.setDrawColor(161, 161, 170);
+    doc.rect(margenX, y, anchoTotal, 11, "S");
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(99, 99, 107);
+    doc.text(
+      detalle.estatus === "RECHAZADA"
+        ? "Sin movimientos: una transacción rechazada no genera movimientos."
+        : "Sin movimientos registrados.",
+      margenX + 3.5,
+      y + 6.8,
+    );
+    return;
+  }
+
+  const anchos = [35, 50, 49, 49.9];
+  doc.setFillColor(250, 250, 250);
+  doc.rect(margenX, y, anchoTotal, 7, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.8);
+  doc.setTextColor(63, 63, 70);
+  dibujarFilaColumnas(
+    doc,
+    margenX,
+    y,
+    anchos,
+    ["Tipo", "Cuenta", "Importe", "Saldo resultante"],
+    4.7,
+  );
+  y += 7;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  for (const mov of detalle.movimientos) {
+    doc.setDrawColor(212, 212, 216);
+    doc.rect(margenX, y, anchoTotal, 7.5, "S");
+    doc.setTextColor(24, 24, 27);
+    dibujarFilaColumnas(
+      doc,
+      margenX,
+      y,
+      anchos,
+      [
+        etiquetaTipoMovimiento(mov.tipo_movimiento),
+        mov.numero_cuenta,
+        formatearImporte(mov.importe),
+        formatearImporte(mov.saldo_resultante),
+      ],
+      5,
+    );
+    y += 7.5;
+  }
+}
+
 export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
   const margenX = 16;
@@ -427,37 +511,24 @@ export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
   );
 
   y = dibujarBandaSeccion(doc, "DATOS DE CONTROL", margenX, anchoTotal, y);
-  dibujarCeldaDato(doc, margenX, y, mitad, altoFila, "FOLIO DE OPERACIÓN:", detalle.folio_operacion);
-  dibujarCeldaDato(
-    doc,
-    margenX + mitad,
-    y,
-    mitad,
-    altoFila,
-    "FECHA:",
-    formatearFechaSolo(detalle.fecha_hora),
-  );
-  y += altoFila;
-
-  dibujarCeldaDato(
+  y = dibujarParCeldas(
     doc,
     margenX,
     y,
     mitad,
     altoFila,
-    "FOLIO DE SOLICITUD:",
-    detalle.folio_solicitud ?? "—",
+    ["FOLIO DE OPERACIÓN:", detalle.folio_operacion],
+    ["FECHA:", formatearFechaSolo(detalle.fecha_hora)],
   );
-  dibujarCeldaDato(
+  y = dibujarParCeldas(
     doc,
-    margenX + mitad,
+    margenX,
     y,
     mitad,
     altoFila,
-    "HORA:",
-    formatearHoraSolo(detalle.fecha_hora),
+    ["FOLIO DE SOLICITUD:", detalle.folio_solicitud ?? "—"],
+    ["HORA:", formatearHoraSolo(detalle.fecha_hora)],
   );
-  y += altoFila;
 
   y = dibujarBandaSeccion(doc, "DETALLE DE LA OPERACIÓN", margenX, anchoTotal, y);
   dibujarCasillasFila(doc, margenX, y, anchoTotal, altoFila, "TIPO DE OPERACIÓN:", [
@@ -467,25 +538,15 @@ export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
   ]);
   y += altoFila;
 
-  dibujarCeldaDato(
+  y = dibujarParCeldas(
     doc,
     margenX,
     y,
     mitad,
     altoFila,
-    "CUENTA ORIGEN:",
-    detalle.cuenta_origen ?? "—",
+    ["CUENTA ORIGEN:", detalle.cuenta_origen ?? "—"],
+    ["CUENTA DESTINO:", detalle.cuenta_destino ?? "—"],
   );
-  dibujarCeldaDato(
-    doc,
-    margenX + mitad,
-    y,
-    mitad,
-    altoFila,
-    "CUENTA DESTINO:",
-    detalle.cuenta_destino ?? "—",
-  );
-  y += altoFila;
 
   dibujarCeldaDato(
     doc,
@@ -528,62 +589,7 @@ export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
     y += altoMotivo;
   }
 
-  y += 6;
-  y = dibujarBandaSeccion(doc, "MOVIMIENTOS GENERADOS", margenX, anchoTotal, y);
-
-  if (detalle.movimientos.length === 0) {
-    doc.setDrawColor(161, 161, 170);
-    doc.rect(margenX, y, anchoTotal, 11, "S");
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
-    doc.setTextColor(99, 99, 107);
-    doc.text(
-      detalle.estatus === "RECHAZADA"
-        ? "Sin movimientos: una transacción rechazada no genera movimientos."
-        : "Sin movimientos registrados.",
-      margenX + 3.5,
-      y + 6.8,
-    );
-  } else {
-    const anchos = [35, 50, 49, 49.9];
-    doc.setFillColor(250, 250, 250);
-    doc.rect(margenX, y, anchoTotal, 7, "FD");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.8);
-    doc.setTextColor(63, 63, 70);
-    dibujarFilaColumnas(
-      doc,
-      margenX,
-      y,
-      anchos,
-      ["Tipo", "Cuenta", "Importe", "Saldo resultante"],
-      4.7,
-    );
-    y += 7;
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
-    for (const mov of detalle.movimientos) {
-      doc.setDrawColor(212, 212, 216);
-      doc.rect(margenX, y, anchoTotal, 7.5, "S");
-      doc.setTextColor(24, 24, 27);
-      dibujarFilaColumnas(
-        doc,
-        margenX,
-        y,
-        anchos,
-        [
-          etiquetaTipoMovimiento(mov.tipo_movimiento),
-          mov.numero_cuenta,
-          formatearImporte(mov.importe),
-          formatearImporte(mov.saldo_resultante),
-        ],
-        5,
-      );
-      y += 7.5;
-    }
-  }
-
+  dibujarSeccionMovimientos(doc, detalle, margenX, anchoTotal, y + 6);
   return doc;
 }
 
@@ -604,58 +610,35 @@ export function construirPdfFR0603(detalle: DetalleTransaccion): jsPDF {
   );
 
   y = dibujarBandaSeccion(doc, "DATOS DE CONTROL", margenX, anchoTotal, y);
-  dibujarCeldaDato(doc, margenX, y, mitad, altoFila, "No. FOLIO:", detalle.folio_solicitud ?? "—");
-  dibujarCeldaDato(
-    doc,
-    margenX + mitad,
-    y,
-    mitad,
-    altoFila,
-    "FECHA:",
-    formatearFechaSolo(detalle.fecha_hora_solicitud),
-  );
-  y += altoFila;
-
-  dibujarCeldaDato(
+  y = dibujarParCeldas(
     doc,
     margenX,
     y,
     mitad,
     altoFila,
-    "SISTEMA SOLICITANTE:",
-    detalle.sistema_solicitante ?? "—",
+    ["No. FOLIO:", detalle.folio_solicitud ?? "—"],
+    ["FECHA:", formatearFechaSolo(detalle.fecha_hora_solicitud)],
   );
-  dibujarCeldaDato(
+  y = dibujarParCeldas(
     doc,
-    margenX + mitad,
+    margenX,
     y,
     mitad,
     altoFila,
-    "HORA:",
-    formatearHoraSolo(detalle.fecha_hora_solicitud),
+    ["SISTEMA SOLICITANTE:", detalle.sistema_solicitante ?? "—"],
+    ["HORA:", formatearHoraSolo(detalle.fecha_hora_solicitud)],
   );
-  y += altoFila;
 
   y = dibujarBandaSeccion(doc, "DATOS DE LA TRANSFERENCIA", margenX, anchoTotal, y);
-  dibujarCeldaDato(
+  y = dibujarParCeldas(
     doc,
     margenX,
     y,
     mitad,
     altoFila,
-    "CUENTA ORIGEN:",
-    detalle.cuenta_origen ?? "—",
+    ["CUENTA ORIGEN:", detalle.cuenta_origen ?? "—"],
+    ["CUENTA DESTINO:", detalle.cuenta_destino ?? "—"],
   );
-  dibujarCeldaDato(
-    doc,
-    margenX + mitad,
-    y,
-    mitad,
-    altoFila,
-    "CUENTA DESTINO:",
-    detalle.cuenta_destino ?? "—",
-  );
-  y += altoFila;
 
   const titular = detalle.titular_origen ?? "—";
   const altoTitular = calcularAltoCeldaDato(doc, titular, anchoTotal, altoFila);
@@ -676,15 +659,14 @@ export function construirPdfFR0603(detalle: DetalleTransaccion): jsPDF {
     calcularAltoCeldaDato(doc, importe, mitad, 16),
     calcularAltoCeldaDato(doc, concepto, mitad, 16),
   );
-  dibujarCeldaDato(doc, margenX, y, mitad, altoImporteConcepto, "IMPORTE:", importe);
-  dibujarCeldaDato(
+  dibujarParCeldas(
     doc,
-    margenX + mitad,
+    margenX,
     y,
     mitad,
     altoImporteConcepto,
-    "CONCEPTO / REFERENCIA:",
-    concepto,
+    ["IMPORTE:", importe],
+    ["CONCEPTO / REFERENCIA:", concepto],
   );
 
   return doc;
