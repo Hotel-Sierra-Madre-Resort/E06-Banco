@@ -113,6 +113,9 @@ class RepositorioTransacciones:
         total = await self.sesion.scalar(
             select(func.count()).select_from(Transaccion).where(*condiciones)
         )
+        total_entero = int(total or 0)
+        if total_entero == 0:
+            return [], 0
         filas = (
             await self.sesion.scalars(
                 select(Transaccion)
@@ -122,7 +125,7 @@ class RepositorioTransacciones:
                 .offset(desplazamiento)
             )
         ).all()
-        return list(filas), int(total or 0)
+        return list(filas), total_entero
 
     async def obtener_detalle(self, folio_operacion: str) -> TransaccionDetallada | None:
         if not FOLIO_OPERACION_RE.fullmatch(folio_operacion):

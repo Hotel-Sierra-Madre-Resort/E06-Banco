@@ -53,7 +53,7 @@ services:
     restart: unless-stopped
 
   nginx:
-    # nginx:1.30-alpine con la guía de integración ya construida en /guia/.
+    # nginx:1.30-alpine con la bitácora Vue (/usr/share/nginx/web) y la guía de integración (/guia/).
     build:
       context: .
       dockerfile: docker/nginx.Dockerfile

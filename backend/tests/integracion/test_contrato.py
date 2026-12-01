@@ -124,6 +124,9 @@ def test_local_y_produccion_usan_el_mismo_proxy_y_limite(configuracion):
     assert "map $request_method $clave_limite_transacciones" in texto
     assert "POST $binary_remote_addr;" in texto
     assert "limit_req_zone $clave_limite_transacciones zone=transacciones" in texto
+    assert "map $request_method $clave_limite_consultas" in texto
+    assert "GET $binary_remote_addr;" in texto
+    assert "limit_req_zone $clave_limite_consultas zone=consultas" in texto
 
 
 # --- SolTransf ---

@@ -12,6 +12,7 @@ from tests.integracion.contrato import cliente_que_valida_el_contrato
 from tests.integracion.datos import HOTEL, MARIANA, URL, enviar, solicitud
 
 TABLA_TRANSACCION = Base.metadata.tables["transaccion"]
+TABLA_MOVIMIENTO = Base.metadata.tables["movimiento"]
 
 
 async def sembrar_transacciones(motor, filas: list[dict[str, object]]) -> None:
@@ -206,7 +207,9 @@ async def test_paginacion_y_total_consistente(cliente, motor):
         {"limite": 0},
         {"limite": 501},
         {"desplazamiento": -1},
+        {"desplazamiento": 1_000_001},
         {"q": "a" * 121},
+        {"q": "abc\x00def"},
         {"estatus": "PENDIENTE"},
         {"tipo_operacion": "PAGO"},
         {"sistema_solicitante": "XXX"},
@@ -267,6 +270,49 @@ async def test_detalle_transferencia_aprobada_incluye_titular_y_movimientos_orde
         "importe": Decimal("16650.00"),
         "saldo_resultante": Decimal("16650.00"),
     }
+
+
+async def test_detalle_ordena_retiro_antes_de_deposito_aunque_deposito_se_inserte_primero(
+    cliente, motor, cuentas_del_pr8
+):
+    folio = "OP-2026-000777"
+    async with motor.begin() as conexion:
+        await conexion.execute(
+            insert(TABLA_TRANSACCION).values(
+                fila_transaccion(
+                    folio,
+                    datetime(2026, 11, 21, 12, 0, 0),
+                    origen=MARIANA,
+                    destino=HOTEL,
+                    importe=Decimal("250.00"),
+                )
+            )
+        )
+        await conexion.execute(
+            insert(TABLA_MOVIMIENTO).values(
+                [
+                    {
+                        "folio_operacion": folio,
+                        "tipo_movimiento": "DEPOSITO",
+                        "numero_cuenta": HOTEL,
+                        "importe": Decimal("250.00"),
+                        "saldo_resultante": Decimal("250.00"),
+                    },
+                    {
+                        "folio_operacion": folio,
+                        "tipo_movimiento": "RETIRO",
+                        "numero_cuenta": MARIANA,
+                        "importe": Decimal("250.00"),
+                        "saldo_resultante": Decimal("19750.00"),
+                    },
+                ]
+            )
+        )
+
+    respuesta = await cliente.get(f"{URL}/{folio}")
+
+    assert respuesta.status_code == 200
+    assert [m["tipo_movimiento"] for m in respuesta.json()["movimientos"]] == ["RETIRO", "DEPOSITO"]
 
 
 @pytest.mark.parametrize(

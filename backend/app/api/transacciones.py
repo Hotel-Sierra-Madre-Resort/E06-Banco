@@ -126,12 +126,12 @@ async def procesar_transaccion(
 )
 async def listar_transacciones(
     repositorio: Annotated[RepositorioTransacciones, Depends(obtener_repositorio_transacciones)],
-    q: Annotated[str | None, Query(max_length=120)] = None,
+    q: Annotated[str | None, Query(max_length=120, pattern=r"^[^\x00]*$")] = None,
     estatus: Estatus | None = None,
     tipo_operacion: TipoOperacion | None = None,
     sistema_solicitante: SistemaSolicitante | None = None,
     limite: Annotated[int, Query(ge=1, le=500)] = 100,
-    desplazamiento: Annotated[int, Query(ge=0)] = 0,
+    desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> RespuestaJSONDecimal:
     filtros = FiltrosTransacciones(
         q=q,

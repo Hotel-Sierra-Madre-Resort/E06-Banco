@@ -9,19 +9,25 @@ from referencing.jsonschema import DRAFT202012
 from tests.integracion.datos import URL
 
 DOCUMENTO = "urn:openapi"
+RUTA_DETALLE = f"{URL}/{{folio_operacion}}"
 
 
-def operacion(documento: dict[str, Any]) -> dict[str, Any]:
-    return documento["paths"][URL]["post"]
+def operacion(documento: dict[str, Any], ruta: str = URL, metodo: str = "post") -> dict[str, Any]:
+    return documento["paths"][ruta][metodo]
 
 
 def esquema_del_cuerpo(documento: dict[str, Any]) -> dict[str, Any]:
     return operacion(documento)["requestBody"]["content"]["application/json"]["schema"]
 
 
-def esquema_de_respuesta(documento: dict[str, Any], estatus: int) -> dict[str, Any]:
-    respuesta = operacion(documento)["responses"][str(estatus)]
-    return {"$ref": DOCUMENTO + respuesta["content"]["application/json"]["schema"]["$ref"]}
+def esquema_de_respuesta(
+    documento: dict[str, Any], estatus: int, ruta: str = URL, metodo: str = "post"
+) -> dict[str, Any]:
+    respuesta = operacion(documento, ruta, metodo)["responses"][str(estatus)]
+    esquema = respuesta["content"]["application/json"]["schema"]
+    if "$ref" in esquema:
+        return {"$ref": DOCUMENTO + esquema["$ref"]}
+    return esquema
 
 
 def esquema_de_componente(nombre: str) -> dict[str, Any]:
@@ -34,14 +40,22 @@ def validador(documento: dict[str, Any], esquema: dict[str, Any]) -> Draft202012
 
 
 def cliente_que_valida_el_contrato(app: FastAPI) -> httpx.AsyncClient:
-    """Cliente de pruebas que valida cada respuesta del endpoint contra el OpenAPI publicado."""
+    """Cliente de pruebas que valida cada respuesta del servicio contra el OpenAPI publicado."""
     documento = app.openapi()
 
     async def validar(respuesta: httpx.Response) -> None:
-        if respuesta.request.method == "POST" and respuesta.request.url.path == URL:
-            await respuesta.aread()
-            esquema = esquema_de_respuesta(documento, respuesta.status_code)
-            validador(documento, esquema).validate(respuesta.json())
+        metodo = respuesta.request.method
+        ruta = respuesta.request.url.path
+        if metodo == "POST" and ruta == URL:
+            esquema = esquema_de_respuesta(documento, respuesta.status_code, URL, "post")
+        elif metodo == "GET" and ruta == URL:
+            esquema = esquema_de_respuesta(documento, respuesta.status_code, URL, "get")
+        elif metodo == "GET" and ruta.startswith(f"{URL}/"):
+            esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_DETALLE, "get")
+        else:
+            return
+        await respuesta.aread()
+        validador(documento, esquema).validate(respuesta.json())
 
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),

@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
+import asyncpg
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
@@ -214,6 +215,28 @@ def test_downgrade_a_base_deja_el_esquema_vacio(config_alembic, url_bd_pruebas):
         command.downgrade(config_alembic, "base")
 
         assert asyncio.run(objetos_del_esquema(url_bd_pruebas)) == {"alembic_version"}
+    finally:
+        command.upgrade(config_alembic, "head")
+
+
+async def comprobar_downgrade_0005(url: str) -> None:
+    async with conectar(url) as conexion:
+        indice = await conexion.fetchval(
+            "SELECT indexname FROM pg_indexes "
+            "WHERE schemaname = 'public' AND indexname = 'ix_transaccion_fecha_hora'"
+        )
+        assert indice is None
+
+        await conexion.execute("SET ROLE banco_app")
+        for tabla in ("movimiento", "codigo_rechazo"):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await conexion.execute(f"SELECT 1 FROM {tabla} LIMIT 1")
+
+
+def test_downgrade_0005_elimina_indice_y_revoca_select_a_banco_app(config_alembic, url_bd_pruebas):
+    try:
+        command.downgrade(config_alembic, "0004")
+        asyncio.run(comprobar_downgrade_0005(url_bd_pruebas))
     finally:
         command.upgrade(config_alembic, "head")
 

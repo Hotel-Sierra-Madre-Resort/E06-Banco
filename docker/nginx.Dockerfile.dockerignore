@@ -4,6 +4,10 @@
 !frontend/
 frontend/node_modules
 frontend/dist
+frontend/tests
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 !mkdocs.yml
 !guia/
 !postman/
