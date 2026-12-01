@@ -157,8 +157,9 @@ function dibujarCabeceraTabla(doc: jsPDF, y: number): number {
 }
 
 function ajustarTextoUnaLinea(doc: jsPDF, texto: string, anchoMaximo: number): string {
-  if (doc.getTextWidth(texto) <= anchoMaximo) return texto;
-  let recorte = texto;
+  const unaLinea = texto.replace(/[\r\n]+/g, " ");
+  if (doc.getTextWidth(unaLinea) <= anchoMaximo) return unaLinea;
+  let recorte = unaLinea;
   while (recorte.length > 1 && doc.getTextWidth(`${recorte}…`) > anchoMaximo) {
     recorte = recorte.slice(0, -1);
   }
@@ -680,7 +681,10 @@ export function exportarFR0604Pdf(detalle: DetalleTransaccion): string {
 }
 
 export function exportarFR0603Pdf(detalle: DetalleTransaccion): string {
-  const identificador = detalle.folio_solicitud ?? detalle.folio_operacion;
+  const identificador = (detalle.folio_solicitud ?? detalle.folio_operacion).replace(
+    /[^A-Za-z0-9_-]/g,
+    "_",
+  );
   const nombreArchivo = `FR06-03_${identificador}.pdf`;
   const doc = construirPdfFR0603(detalle);
   descargadorPdf.guardar(doc, nombreArchivo);

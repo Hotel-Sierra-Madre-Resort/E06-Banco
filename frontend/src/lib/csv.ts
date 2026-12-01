@@ -14,7 +14,7 @@ const ENCABEZADOS_CSV = [
   "Concepto",
 ];
 
-const PREFIJO_FORMULA_RE = /^[=+\-@\t\r]/;
+const PREFIJO_FORMULA_RE = /^(?:[=+\-@\t\r\n]|[\s\u00A0]+[=+\-@])/;
 
 function sanitizarYEscaparCelda(valor: string | number | null | undefined): string {
   if (valor === null || valor === undefined) return "";

@@ -21,8 +21,15 @@ function crearResumen(sobreescritura: Partial<ResumenTransaccion> = {}): Resumen
 }
 
 describe("utilidades CSV", () => {
+  const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+
   afterEach(() => {
     vi.restoreAllMocks();
+    if (descriptorClipboardOriginal) {
+      Object.defineProperty(navigator, "clipboard", descriptorClipboardOriginal);
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("serializa encabezados legibles, filas y valores nulos según RFC 4180", () => {
@@ -84,6 +91,18 @@ describe("utilidades CSV", () => {
         folio_operacion: "OP-2026-000108",
         concepto: "\rCR",
       }),
+      crearResumen({
+        folio_operacion: "OP-2026-000109",
+        concepto: " =1+1",
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000110",
+        concepto: "  +SUM(A1)",
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000111",
+        concepto: "\n=1+1",
+      }),
     ]);
 
     expect(csv).toContain('"Abono ""VIP"", habitación 204\nPiso 2"');
@@ -93,6 +112,9 @@ describe("utilidades CSV", () => {
     expect(csv).toContain("'@HYPERLINK()");
     expect(csv).toContain("'\tTAB");
     expect(csv).toContain('"\'\rCR"');
+    expect(csv).toContain("' =1+1");
+    expect(csv).toContain("'  +SUM(A1)");
+    expect(csv).toContain('"\'\n=1+1"');
   });
 
   it("copia al portapapeles con navigator.clipboard y propaga error si falla", async () => {

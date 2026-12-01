@@ -121,7 +121,7 @@ const emit = defineEmits<{
             tabindex="0"
             class="cursor-pointer transition-colors hover:bg-accent/60 focus-visible:bg-accent/60"
             @click="emit('seleccionar', item.folio_operacion)"
-            @keydown.enter="emit('seleccionar', item.folio_operacion)"
+            @keydown.enter.self="emit('seleccionar', item.folio_operacion)"
           >
             <td class="px-3.5 py-2.5 font-mono text-xs font-medium whitespace-nowrap text-foreground">
               {{ item.folio_operacion }}

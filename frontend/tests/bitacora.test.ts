@@ -30,6 +30,8 @@ function respuestaJson(cuerpo: unknown, status = 200): Response {
 }
 
 describe("BitacoraVista (IG 6.1)", () => {
+  const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -37,6 +39,11 @@ describe("BitacoraVista (IG 6.1)", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    if (descriptorClipboardOriginal) {
+      Object.defineProperty(navigator, "clipboard", descriptorClipboardOriginal);
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("consulta GET /api/transacciones al cargar y renderiza columnas, badges e importes", async () => {

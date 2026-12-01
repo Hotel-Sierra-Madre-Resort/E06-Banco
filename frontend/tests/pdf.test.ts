@@ -71,6 +71,14 @@ describe("exportación PDF de la bitácora", () => {
     expect(texto).toContain("OP-2026-000001");
     expect(texto).toContain("$16,650.00");
     expect(texto).toContain("R06");
+
+    const docMultilinea = construirPdfBitacora(
+      [crearResumen(1, { concepto: "Linea 1\nLinea 2\r\nLinea 3" })],
+      { q: "", estatus: "", tipo_operacion: "", sistema_solicitante: "" },
+      new Date("2026-11-30T15:30:00-07:00"),
+    );
+    const textoMultilinea = extraerTextoPdf(docMultilinea);
+    expect(textoMultilinea).toContain("Linea 1 Linea 2");
   });
 
   it("pagina automáticamente cuando el listado visible excede una hoja", () => {

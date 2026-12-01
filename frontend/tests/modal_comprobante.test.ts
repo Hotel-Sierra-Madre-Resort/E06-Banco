@@ -54,7 +54,16 @@ function respuestaJson(cuerpo: unknown, status = 200): Response {
 }
 
 describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
+  let wrapperActivo: ReturnType<typeof mount> | null = null;
+
+  function montarBitacora() {
+    wrapperActivo = mount(BitacoraVista, { attachTo: document.body });
+    return wrapperActivo;
+  }
+
   afterEach(() => {
+    wrapperActivo?.unmount();
+    wrapperActivo = null;
     vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
@@ -76,7 +85,7 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
 
     const guardarPdfSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
 
-    const wrapper = mount(BitacoraVista, { attachTo: document.body });
+    const wrapper = montarBitacora();
     await flushPromises();
 
     const botonDetalle = wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]');
@@ -191,7 +200,7 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
       )
       .mockResolvedValueOnce(respuestaJson(detalleR06));
 
-    const wrapper = mount(BitacoraVista);
+    const wrapper = montarBitacora();
     await flushPromises();
 
     await wrapper.get('button[aria-label="Ver detalle de OP-2026-000102"]').trigger("click");
@@ -238,7 +247,7 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
         ),
       );
 
-    const wrapper = mount(BitacoraVista);
+    const wrapper = montarBitacora();
     await flushPromises();
 
     await wrapper.get("tbody tr").trigger("click");
@@ -263,7 +272,7 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
       )
       .mockResolvedValueOnce(respuestaJson(crearDetalleBase()));
 
-    const wrapper = mount(BitacoraVista, { attachTo: document.body });
+    const wrapper = montarBitacora();
     await flushPromises();
 
     expect(document.body.style.overflow).toBe("");
