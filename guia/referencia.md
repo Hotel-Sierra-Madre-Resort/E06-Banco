@@ -42,9 +42,3 @@ Puedes importar `/openapi.json` en Postman, Insomnia o un generador de clientes.
 
 **PR06B**
 : El proceso de Procesamiento de Transacciones Bancarias que implementa el Banco.
-
-## Contacto
-
-Equipo 6 · BCO (Banco). Para dudas, cuentas nuevas o reportar un problema: *(pendiente: canal de contacto del equipo)*.
-
-Cuando reportes un problema, incluye el `folio_solicitud`, el `folio_operacion` si lo tienes, la hora aproximada y la respuesta completa que recibiste.
