@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Check, Copy, FileDown, Lock } from "lucide-vue-next";
-import { onScopeDispose, ref } from "vue";
+import { nextTick, onScopeDispose, ref } from "vue";
 
 import FiltrosBitacora from "@/components/bitacora/FiltrosBitacora.vue";
+import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
 import TablaTransacciones from "@/components/bitacora/TablaTransacciones.vue";
 import { LIMITE_POR_PAGINA, usarTransacciones } from "@/composables/usarTransacciones";
 import { copiarAlPortapapeles, generarCsvTransacciones } from "@/lib/csv";
@@ -27,6 +28,8 @@ const {
 
 const csvCopiado = ref(false);
 const errorExportacion = ref<string | null>(null);
+const folioSeleccionado = ref<string | null>(null);
+let disparadorPrevio: HTMLElement | null = null;
 let temporizadorCopiado: ReturnType<typeof setTimeout> | null = null;
 
 function limpiarTemporizadorCopiado(): void {
@@ -66,8 +69,20 @@ async function manejarExportarPdf(): Promise<void> {
   }
 }
 
-function manejarSeleccion(): void {
-  // El modal de detalle se conecta en el paso siguiente.
+function manejarSeleccion(folioOperacion: string): void {
+  disparadorPrevio =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  folioSeleccionado.value = folioOperacion;
+}
+
+async function manejarCerrarModal(): Promise<void> {
+  folioSeleccionado.value = null;
+  const elemento = disparadorPrevio;
+  disparadorPrevio = null;
+  if (elemento) {
+    await nextTick();
+    elemento.focus();
+  }
 }
 
 onScopeDispose(() => {
@@ -159,5 +174,7 @@ onScopeDispose(() => {
       @pagina-anterior="irPaginaAnterior"
       @pagina-siguiente="irPaginaSiguiente"
     />
+
+    <ModalComprobante :folio-operacion="folioSeleccionado" @cerrar="manejarCerrarModal" />
   </section>
 </template>

@@ -1,12 +1,15 @@
 import { jsPDF } from "jspdf";
 
-import type { ResumenTransaccion } from "@/api/transacciones";
+import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
 import type { EstadoFiltrosBitacora } from "@/composables/usarTransacciones";
 import {
   etiquetaEstatus,
+  etiquetaTipoMovimiento,
   etiquetaTipoOperacion,
   formatearFechaArchivo,
   formatearFechaHoraTabla,
+  formatearFechaSolo,
+  formatearHoraSolo,
   formatearImporte,
 } from "@/lib/formato";
 
@@ -231,6 +234,434 @@ export function exportarBitacoraPdf(
 ): string {
   const nombreArchivo = `bitacora_transacciones_${formatearFechaArchivo(fechaGeneracion)}.pdf`;
   const doc = construirPdfBitacora(transacciones, filtros, fechaGeneracion);
+  descargadorPdf.guardar(doc, nombreArchivo);
+  return nombreArchivo;
+}
+
+function dibujarLogoSierraMadreVector(doc: jsPDF, x: number, y: number): void {
+  doc.setDrawColor(126, 101, 64);
+  doc.setFillColor(246, 240, 230);
+  doc.setLineWidth(0.4);
+  doc.triangle(x + 1, y + 10, x + 7.5, y + 2, x + 13, y + 10, "FD");
+  doc.triangle(x + 9, y + 10, x + 14.5, y + 3.5, x + 21, y + 10, "FD");
+
+  doc.setDrawColor(184, 155, 106);
+  doc.line(x + 1, y + 11.5, x + 21, y + 11.5);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(24, 24, 27);
+  doc.text("SIERRA MADRE", x + 23.5, y + 6);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.5);
+  doc.setTextColor(99, 99, 107);
+  doc.text("HOTEL RESORT", x + 23.5, y + 9.8);
+}
+
+function dibujarCabeceraFormato(
+  doc: jsPDF,
+  tituloFormato: string,
+  codigoFormato: string,
+  margenX: number,
+  anchoTotal: number,
+  y: number,
+): number {
+  const alto = 22;
+  const anchoIzquierdo = anchoTotal - 56;
+
+  doc.setFillColor(255, 255, 255);
+  doc.rect(0, 0, 215.9, 279.4, "F");
+
+  doc.setDrawColor(161, 161, 170);
+  doc.setLineWidth(0.35);
+  doc.rect(margenX, y, anchoIzquierdo, alto, "S");
+  doc.setFillColor(250, 250, 250);
+  doc.rect(margenX + anchoIzquierdo, y, 56, alto, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(82, 82, 91);
+  doc.text("SIERRA MADRE HOTEL RESORT – BANCO", margenX + 3.5, y + 6.5);
+
+  doc.setFontSize(12);
+  doc.setTextColor(24, 24, 27);
+  doc.text(tituloFormato, margenX + 3.5, y + 13);
+
+  doc.setFont("courier", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(126, 101, 64);
+  doc.text(`CÓDIGO: ${codigoFormato}`, margenX + 3.5, y + 18.5);
+
+  dibujarLogoSierraMadreVector(doc, margenX + anchoIzquierdo + 4, y + 5);
+
+  return y + alto;
+}
+
+function dibujarBandaSeccion(
+  doc: jsPDF,
+  titulo: string,
+  margenX: number,
+  anchoTotal: number,
+  y: number,
+): number {
+  const alto = 7;
+  doc.setFillColor(240, 240, 242);
+  doc.setDrawColor(161, 161, 170);
+  doc.rect(margenX, y, anchoTotal, alto, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(63, 63, 70);
+  doc.text(titulo, margenX + 3.5, y + 4.8);
+  return y + alto;
+}
+
+function dibujarCeldaDato(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  ancho: number,
+  alto: number,
+  etiqueta: string,
+  valor: string,
+): void {
+  doc.setDrawColor(161, 161, 170);
+  doc.rect(x, y, ancho, alto, "S");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(99, 99, 107);
+  doc.text(etiqueta, x + 3.5, y + 4.6);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(24, 24, 27);
+  doc.text(valor, x + 3.5, y + 9.8, { maxWidth: ancho - 7 });
+}
+
+function dibujarCasillasFila(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  ancho: number,
+  alto: number,
+  etiqueta: string,
+  opciones: { etiqueta: string; marcada: boolean }[],
+): void {
+  doc.setDrawColor(161, 161, 170);
+  doc.rect(x, y, ancho, alto, "S");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(99, 99, 107);
+  doc.text(etiqueta, x + 3.5, y + 4.6);
+
+  let cursorX = x + 3.5;
+  const cajaY = y + 6.8;
+
+  for (const opcion of opciones) {
+    doc.setDrawColor(63, 63, 70);
+    doc.setFillColor(opcion.marcada ? 24 : 255, opcion.marcada ? 24 : 255, opcion.marcada ? 27 : 255);
+    doc.rect(cursorX, cajaY, 3.6, 3.6, opcion.marcada ? "FD" : "S");
+
+    if (opcion.marcada) {
+      doc.setDrawColor(255, 255, 255);
+      doc.setLineWidth(0.5);
+      doc.line(cursorX + 0.7, cajaY + 1.9, cursorX + 1.5, cajaY + 2.8);
+      doc.line(cursorX + 1.5, cajaY + 2.8, cursorX + 3, cajaY + 0.9);
+      doc.setLineWidth(0.35);
+    }
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.8);
+    doc.setTextColor(24, 24, 27);
+    doc.text(opcion.etiqueta, cursorX + 5.2, y + 9.7);
+    cursorX += Math.max(32, doc.getTextWidth(opcion.etiqueta) + 14);
+  }
+}
+
+export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
+  const margenX = 16;
+  const anchoTotal = 215.9 - margenX * 2;
+  const mitad = anchoTotal / 2;
+  const altoFila = 13;
+
+  let y = dibujarCabeceraFormato(
+    doc,
+    "COMPROBANTE DE TRANSACCIÓN",
+    "FR06-04",
+    margenX,
+    anchoTotal,
+    18,
+  );
+
+  y = dibujarBandaSeccion(doc, "DATOS DE CONTROL", margenX, anchoTotal, y);
+  dibujarCeldaDato(doc, margenX, y, mitad, altoFila, "FOLIO DE OPERACIÓN:", detalle.folio_operacion);
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    altoFila,
+    "FECHA:",
+    formatearFechaSolo(detalle.fecha_hora),
+  );
+  y += altoFila;
+
+  dibujarCeldaDato(
+    doc,
+    margenX,
+    y,
+    mitad,
+    altoFila,
+    "FOLIO DE SOLICITUD:",
+    detalle.folio_solicitud ?? "—",
+  );
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    altoFila,
+    "HORA:",
+    formatearHoraSolo(detalle.fecha_hora),
+  );
+  y += altoFila;
+
+  y = dibujarBandaSeccion(doc, "DETALLE DE LA OPERACIÓN", margenX, anchoTotal, y);
+  dibujarCasillasFila(doc, margenX, y, anchoTotal, altoFila, "TIPO DE OPERACIÓN:", [
+    { etiqueta: "Depósito", marcada: detalle.tipo_operacion === "DEPOSITO" },
+    { etiqueta: "Retiro", marcada: detalle.tipo_operacion === "RETIRO" },
+    { etiqueta: "Transferencia", marcada: detalle.tipo_operacion === "TRANSFERENCIA" },
+  ]);
+  y += altoFila;
+
+  dibujarCeldaDato(
+    doc,
+    margenX,
+    y,
+    mitad,
+    altoFila,
+    "CUENTA ORIGEN:",
+    detalle.cuenta_origen ?? "—",
+  );
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    altoFila,
+    "CUENTA DESTINO:",
+    detalle.cuenta_destino ?? "—",
+  );
+  y += altoFila;
+
+  dibujarCeldaDato(
+    doc,
+    margenX,
+    y,
+    anchoTotal,
+    altoFila,
+    "IMPORTE:",
+    formatearImporte(detalle.importe),
+  );
+  y += altoFila;
+
+  y = dibujarBandaSeccion(doc, "RESULTADO DE LA OPERACIÓN", margenX, anchoTotal, y);
+  dibujarCasillasFila(doc, margenX, y, mitad, altoFila, "ESTATUS:", [
+    { etiqueta: "Aprobada", marcada: detalle.estatus === "APROBADA" },
+    { etiqueta: "Rechazada", marcada: detalle.estatus === "RECHAZADA" },
+  ]);
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    altoFila,
+    "CÓDIGO DE RECHAZO:",
+    detalle.codigo_rechazo ?? "—",
+  );
+  y += altoFila;
+
+  if (detalle.motivo_rechazo) {
+    dibujarCeldaDato(doc, margenX, y, anchoTotal, 14, "MOTIVO DE RECHAZO:", detalle.motivo_rechazo);
+    y += 14;
+  }
+
+  y += 6;
+  y = dibujarBandaSeccion(doc, "MOVIMIENTOS GENERADOS", margenX, anchoTotal, y);
+
+  if (detalle.movimientos.length === 0) {
+    doc.setDrawColor(161, 161, 170);
+    doc.rect(margenX, y, anchoTotal, 11, "S");
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(99, 99, 107);
+    doc.text(
+      detalle.estatus === "RECHAZADA"
+        ? "Sin movimientos: una transacción rechazada no genera movimientos."
+        : "Sin movimientos registrados.",
+      margenX + 3.5,
+      y + 6.8,
+    );
+  } else {
+    const anchos = [35, 50, 49, 49.9];
+    const cabeceras = ["Tipo", "Cuenta", "Importe", "Saldo resultante"];
+    doc.setFillColor(250, 250, 250);
+    doc.rect(margenX, y, anchoTotal, 7, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.8);
+    doc.setTextColor(63, 63, 70);
+
+    let cx = margenX;
+    for (let i = 0; i < cabeceras.length; i += 1) {
+      const alineacion = i >= 2 ? "right" : "left";
+      const tx = alineacion === "right" ? cx + anchos[i] - 3 : cx + 3;
+      doc.text(cabeceras[i], tx, y + 4.7, { align: alineacion });
+      cx += anchos[i];
+    }
+    y += 7;
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    for (const mov of detalle.movimientos) {
+      doc.setDrawColor(212, 212, 216);
+      doc.rect(margenX, y, anchoTotal, 7.5, "S");
+      doc.setTextColor(24, 24, 27);
+      const valores = [
+        etiquetaTipoMovimiento(mov.tipo_movimiento),
+        mov.numero_cuenta,
+        formatearImporte(mov.importe),
+        formatearImporte(mov.saldo_resultante),
+      ];
+      let mx = margenX;
+      for (let i = 0; i < valores.length; i += 1) {
+        const alineacion = i >= 2 ? "right" : "left";
+        const tx = alineacion === "right" ? mx + anchos[i] - 3 : mx + 3;
+        doc.text(valores[i], tx, y + 5, { align: alineacion });
+        mx += anchos[i];
+      }
+      y += 7.5;
+    }
+  }
+
+  return doc;
+}
+
+export function construirPdfFR0603(detalle: DetalleTransaccion): jsPDF {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
+  const margenX = 16;
+  const anchoTotal = 215.9 - margenX * 2;
+  const mitad = anchoTotal / 2;
+  const altoFila = 13;
+
+  let y = dibujarCabeceraFormato(
+    doc,
+    "SOLICITUD DE TRANSFERENCIA",
+    "FR06-03",
+    margenX,
+    anchoTotal,
+    18,
+  );
+
+  y = dibujarBandaSeccion(doc, "DATOS DE CONTROL", margenX, anchoTotal, y);
+  dibujarCeldaDato(doc, margenX, y, mitad, altoFila, "No. FOLIO:", detalle.folio_solicitud ?? "—");
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    altoFila,
+    "FECHA:",
+    formatearFechaSolo(detalle.fecha_hora_solicitud),
+  );
+  y += altoFila;
+
+  dibujarCeldaDato(
+    doc,
+    margenX,
+    y,
+    mitad,
+    altoFila,
+    "SISTEMA SOLICITANTE:",
+    detalle.sistema_solicitante ?? "—",
+  );
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    altoFila,
+    "HORA:",
+    formatearHoraSolo(detalle.fecha_hora_solicitud),
+  );
+  y += altoFila;
+
+  y = dibujarBandaSeccion(doc, "DATOS DE LA TRANSFERENCIA", margenX, anchoTotal, y);
+  dibujarCeldaDato(
+    doc,
+    margenX,
+    y,
+    mitad,
+    altoFila,
+    "CUENTA ORIGEN:",
+    detalle.cuenta_origen ?? "—",
+  );
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    altoFila,
+    "CUENTA DESTINO:",
+    detalle.cuenta_destino ?? "—",
+  );
+  y += altoFila;
+
+  dibujarCeldaDato(
+    doc,
+    margenX,
+    y,
+    anchoTotal,
+    altoFila,
+    "TITULAR DE LA CUENTA ORIGEN:",
+    detalle.titular_origen ?? "—",
+  );
+  y += altoFila;
+
+  dibujarCeldaDato(
+    doc,
+    margenX,
+    y,
+    mitad,
+    16,
+    "IMPORTE:",
+    formatearImporte(detalle.importe),
+  );
+  dibujarCeldaDato(
+    doc,
+    margenX + mitad,
+    y,
+    mitad,
+    16,
+    "CONCEPTO / REFERENCIA:",
+    detalle.concepto ?? "—",
+  );
+
+  return doc;
+}
+
+export function exportarFR0604Pdf(detalle: DetalleTransaccion): string {
+  const nombreArchivo = `FR06-04_${detalle.folio_operacion}.pdf`;
+  const doc = construirPdfFR0604(detalle);
+  descargadorPdf.guardar(doc, nombreArchivo);
+  return nombreArchivo;
+}
+
+export function exportarFR0603Pdf(detalle: DetalleTransaccion): string {
+  const identificador = detalle.folio_solicitud ?? detalle.folio_operacion;
+  const nombreArchivo = `FR06-03_${identificador}.pdf`;
+  const doc = construirPdfFR0603(detalle);
   descargadorPdf.guardar(doc, nombreArchivo);
   return nombreArchivo;
 }
