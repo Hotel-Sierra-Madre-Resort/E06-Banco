@@ -123,6 +123,12 @@ export function formatearHoraSolo(fechaIso: string | null | undefined): string {
   return `${partes.hora}:${partes.minuto}:${partes.segundo}`;
 }
 
+export function formatearFechaArchivo(fecha: Date): string {
+  const partes = extraerPartesHermosillo(fecha.toISOString());
+  if (!partes) return "0000-00-00";
+  return `${partes.anio}-${partes.mesNumero}-${partes.dia}`;
+}
+
 export function etiquetaTipoOperacion(tipo: TipoOperacion): string {
   return ETIQUETAS_TIPO_OPERACION[tipo];
 }

@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ListadoTransacciones, ResumenTransaccion } from "@/api/transacciones";
+import { descargadorPdf } from "@/lib/pdf";
 import BitacoraVista from "@/pages/BitacoraVista.vue";
 
 function crearTransaccion(sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
@@ -241,5 +242,62 @@ describe("BitacoraVista (IG 6.1)", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(wrapper.text()).toContain("OP-2026-000101");
+  });
+
+  it("deshabilita Copiar CSV y Exportar PDF sin registros y exporta los visibles sin llamadas extra", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        respuestaJson({
+          total: 0,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        respuestaJson({
+          total: 1,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [crearTransaccion()],
+        }),
+      );
+
+    const writeTextMock = vi.fn().mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+    const savePdfSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+
+    const wrapper = mount(BitacoraVista);
+    await flushPromises();
+
+    const btnCsv = wrapper.get('button[data-testid="boton-copiar-csv"]');
+    const btnPdf = wrapper.get('button[data-testid="boton-exportar-pdf"]');
+    expect(btnCsv.attributes("disabled")).toBeDefined();
+    expect(btnPdf.attributes("disabled")).toBeDefined();
+
+    await wrapper.get('select[data-testid="filtro-estatus"]').setValue("APROBADA");
+    await flushPromises();
+
+    expect(btnCsv.attributes("disabled")).toBeUndefined();
+    expect(btnPdf.attributes("disabled")).toBeUndefined();
+
+    await btnCsv.trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    expect(String(writeTextMock.mock.calls[0]?.[0])).toContain("OP-2026-000101");
+    expect(btnCsv.text()).toContain("Copiado");
+
+    await btnPdf.trigger("click");
+    await flushPromises();
+    expect(savePdfSpy).toHaveBeenCalledTimes(1);
+    expect(String(savePdfSpy.mock.calls[0]?.[1])).toMatch(
+      /^bitacora_transacciones_\d{4}-\d{2}-\d{2}\.pdf$/,
+    );
   });
 });

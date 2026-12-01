@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ResumenTransaccion } from "@/api/transacciones";
+import { copiarAlPortapapeles, generarCsvTransacciones } from "@/lib/csv";
+
+function crearResumen(sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
+  return {
+    folio_operacion: "OP-2026-000101",
+    folio_solicitud: "RES-2026-000001",
+    fecha_hora: "2026-11-15T09:04:12-07:00",
+    tipo_operacion: "TRANSFERENCIA",
+    cuenta_origen: "3514126802",
+    cuenta_destino: "8103021410",
+    importe: 16650.0,
+    estatus: "APROBADA",
+    codigo_rechazo: null,
+    sistema_solicitante: "RES",
+    concepto: "Pago reservación SMR-2026-00142",
+    ...sobreescritura,
+  };
+}
+
+describe("utilidades CSV", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("serializa encabezados legibles, filas y valores nulos según RFC 4180", () => {
+    const csv = generarCsvTransacciones([
+      crearResumen(),
+      crearResumen({
+        folio_operacion: "OP-2026-000102",
+        folio_solicitud: null,
+        tipo_operacion: "RETIRO",
+        cuenta_origen: null,
+        cuenta_destino: null,
+        importe: null,
+        estatus: "RECHAZADA",
+        codigo_rechazo: "R06",
+        sistema_solicitante: null,
+        concepto: null,
+      }),
+    ]);
+
+    const lineas = csv.split("\r\n");
+    expect(lineas).toHaveLength(3);
+    expect(lineas[0]).toBe(
+      "Folio de operación,Folio de solicitud,Fecha y hora,Sistema,Tipo de operación,Cuenta origen,Cuenta destino,Importe,Estatus,Código de rechazo,Concepto",
+    );
+    expect(lineas[1]).toBe(
+      "OP-2026-000101,RES-2026-000001,2026-11-15T09:04:12-07:00,RES,TRANSFERENCIA,3514126802,8103021410,16650.00,APROBADA,,Pago reservación SMR-2026-00142",
+    );
+    expect(lineas[2]).toBe(
+      "OP-2026-000102,,2026-11-15T09:04:12-07:00,,RETIRO,,,,RECHAZADA,R06,",
+    );
+  });
+
+  it("escapa comas, comillas dobles y saltos de línea y neutraliza inyección de fórmulas", () => {
+    const csv = generarCsvTransacciones([
+      crearResumen({
+        concepto: 'Abono "VIP", habitación 204\nPiso 2',
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000103",
+        concepto: "=SUM(A1:A2)",
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000104",
+        concepto: "+cmd|' /C calc'!A0",
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000105",
+        concepto: "-100+200",
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000106",
+        concepto: "@HYPERLINK()",
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000107",
+        concepto: "\tTAB",
+      }),
+      crearResumen({
+        folio_operacion: "OP-2026-000108",
+        concepto: "\rCR",
+      }),
+    ]);
+
+    expect(csv).toContain('"Abono ""VIP"", habitación 204\nPiso 2"');
+    expect(csv).toContain("'=SUM(A1:A2)");
+    expect(csv).toContain("'+cmd|' /C calc'!A0");
+    expect(csv).toContain("'-100+200");
+    expect(csv).toContain("'@HYPERLINK()");
+    expect(csv).toContain("'\tTAB");
+    expect(csv).toContain('"\'\rCR"');
+  });
+
+  it("copia al portapapeles con navigator.clipboard y propaga error si falla", async () => {
+    const writeTextMock = vi.fn().mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    await copiarAlPortapapeles("a,b\r\n1,2");
+    expect(writeTextMock).toHaveBeenCalledWith("a,b\r\n1,2");
+
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: vi.fn().mockRejectedValueOnce(new Error("Permiso denegado")),
+      },
+      configurable: true,
+    });
+
+    await expect(copiarAlPortapapeles("a,b")).rejects.toThrow("Permiso denegado");
+  });
+});
