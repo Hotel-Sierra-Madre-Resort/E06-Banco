@@ -99,6 +99,14 @@ async def test_filtra_por_q_en_los_cinco_campos_y_escapa_comodines(cliente, moto
                 destino="0000111122",
                 concepto="Reserva normal",
             ),
+            fila_transaccion(
+                "OP-2026-000003",
+                datetime(2026, 11, 20, 11, 0, 0),
+                folio_solicitud="RES-2026-000030",
+                origen="9999000011",
+                destino="2222333344",
+                concepto="Descuento 500 en spaXvip",
+            ),
         ],
     )
 
@@ -107,8 +115,10 @@ async def test_filtra_por_q_en_los_cinco_campos_y_escapa_comodines(cliente, moto
         ("SPA-2026", ["OP-2026-000001"]),
         ("11112222", ["OP-2026-000001"]),
         ("44445555", ["OP-2026-000001"]),
+        ("%", ["OP-2026-000001"]),
+        ("spa_vip", ["OP-2026-000001"]),
         ("50% en spa_vip", ["OP-2026-000001"]),
-        ("   ", ["OP-2026-000002", "OP-2026-000001"]),
+        ("   ", ["OP-2026-000003", "OP-2026-000002", "OP-2026-000001"]),
     ]:
         respuesta = await cliente.get(URL, params={"q": consulta})
         folios = [item["folio_operacion"] for item in respuesta.json()["transacciones"]]
@@ -196,6 +206,7 @@ async def test_paginacion_y_total_consistente(cliente, motor):
         {"limite": 0},
         {"limite": 501},
         {"desplazamiento": -1},
+        {"q": "a" * 121},
         {"estatus": "PENDIENTE"},
         {"tipo_operacion": "PAGO"},
         {"sistema_solicitante": "XXX"},
@@ -301,12 +312,52 @@ async def test_detalle_r04_con_cuenta_existente_muestra_titular_registrado_y_mot
     assert cuerpo["movimientos"] == []
 
 
-@pytest.mark.parametrize("folio", ["OP-2026-999999", "folio-demasiado-largo-para-char14"])
+@pytest.mark.parametrize(
+    "folio", ["OP-2026-999999", "no-es-folio", "folio-demasiado-largo-para-char14"]
+)
 async def test_detalle_folio_inexistente_responde_404(cliente, folio):
     respuesta = await cliente.get(f"{URL}/{folio}")
 
     assert respuesta.status_code == 404
     assert respuesta.json()["error"] == "TRANSACCION_NO_ENCONTRADA"
+
+
+async def test_consulta_y_detalle_de_r06_con_campos_nulos(cliente):
+    creada = (await enviar(cliente, {})).json()
+    folio = creada["folio_operacion"]
+
+    listado = await cliente.get(URL)
+    detalle = await cliente.get(f"{URL}/{folio}")
+
+    assert listado.status_code == 200
+    assert listado.json()["total"] == 1
+    item = listado.json()["transacciones"][0]
+    for campo in (
+        "folio_solicitud",
+        "sistema_solicitante",
+        "cuenta_origen",
+        "cuenta_destino",
+        "importe",
+        "concepto",
+    ):
+        assert item[campo] is None
+
+    assert detalle.status_code == 200
+    cuerpo = detalle.json()
+    assert cuerpo["codigo_rechazo"] == "R06"
+    assert cuerpo["motivo_rechazo"]
+    assert cuerpo["movimientos"] == []
+    for campo in (
+        "folio_solicitud",
+        "sistema_solicitante",
+        "cuenta_origen",
+        "cuenta_destino",
+        "importe",
+        "concepto",
+        "titular_origen",
+        "fecha_hora_solicitud",
+    ):
+        assert cuerpo[campo] is None
 
 
 async def test_detalle_con_bd_caida_responde_503():

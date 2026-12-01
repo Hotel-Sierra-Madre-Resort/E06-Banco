@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -6,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import (
+    PATRON_FOLIO_OPERACION,
     Estatus,
     SistemaSolicitante,
     TipoMovimiento,
@@ -14,6 +16,8 @@ from app.dominio import (
     secuencia_de_folios,
 )
 from app.modelos import CatalogoRechazo, Cliente, Cuenta, Movimiento, Transaccion
+
+FOLIO_OPERACION_RE = re.compile(PATRON_FOLIO_OPERACION)
 
 
 class FolioSolicitudRepetido(Exception):
@@ -115,7 +119,7 @@ class RepositorioTransacciones:
     async def obtener_detalle(
         self, folio_operacion: str
     ) -> tuple[Transaccion, str | None, str | None, list[Movimiento]] | None:
-        if len(folio_operacion) > 14:
+        if not FOLIO_OPERACION_RE.fullmatch(folio_operacion):
             return None
         fila = (
             await self.sesion.execute(

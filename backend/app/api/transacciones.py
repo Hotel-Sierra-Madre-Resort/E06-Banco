@@ -126,7 +126,7 @@ async def procesar_transaccion(
 )
 async def listar_transacciones(
     repositorio: Annotated[RepositorioTransacciones, Depends(obtener_repositorio_transacciones)],
-    q: str | None = None,
+    q: Annotated[str | None, Query(max_length=120)] = None,
     estatus: Estatus | None = None,
     tipo_operacion: TipoOperacion | None = None,
     sistema_solicitante: SistemaSolicitante | None = None,
@@ -177,7 +177,7 @@ async def obtener_transaccion(
     try:
         detalle = await repositorio.obtener_detalle(folio_operacion)
     except Exception:
-        logger.exception("No se pudo consultar el detalle de %s", folio_operacion)
+        logger.exception("No se pudo consultar el detalle de %r", folio_operacion)
         return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
     if detalle is None:
         return RespuestaJSONDecimal(TRANSACCION_NO_ENCONTRADA.model_dump(), status_code=404)

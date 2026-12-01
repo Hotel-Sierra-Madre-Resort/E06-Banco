@@ -118,3 +118,14 @@ def test_env_example_documenta_todas_las_variables():
     otras = {"URL_BD_PRUEBAS", "POSTGRES_APP_PASSWORD"}
     esperadas = {campo.upper() for campo in Configuracion.model_fields} | otras
     assert esperadas <= variables
+
+
+def test_lee_env_desde_el_directorio_padre(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text(f"URL_BD={URL_VALIDA}\n", encoding="utf-8")
+    subdirectorio = tmp_path / "backend"
+    subdirectorio.mkdir()
+    monkeypatch.chdir(subdirectorio)
+
+    configuracion = Configuracion()
+
+    assert configuracion.url_bd.get_secret_value() == URL_VALIDA
