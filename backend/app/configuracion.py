@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import PositiveInt, SecretStr, field_validator
+from pydantic import Field, HttpUrl, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -15,6 +15,15 @@ class Configuracion(BaseSettings):
     origenes_cors: Annotated[list[str], NoDecode] = []
     timeout_bloqueo_ms: PositiveInt = 5000
     timeout_consulta_ms: PositiveInt = 10000
+    url_notificacion_gee: HttpUrl | None = None
+    timeout_notificacion_gee_s: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 10.0
+
+    @field_validator("url_notificacion_gee", mode="before")
+    @classmethod
+    def normalizar_url_vacia(cls, valor: object) -> object:
+        if isinstance(valor, str) and not valor.strip():
+            return None
+        return valor
 
     @field_validator("url_bd", "url_bd_propietario")
     @classmethod

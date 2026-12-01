@@ -18,6 +18,8 @@ def entorno_limpio(monkeypatch):
         "ORIGENES_CORS",
         "TIMEOUT_BLOQUEO_MS",
         "TIMEOUT_CONSULTA_MS",
+        "URL_NOTIFICACION_GEE",
+        "TIMEOUT_NOTIFICACION_GEE_S",
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -129,3 +131,55 @@ def test_lee_env_desde_el_directorio_padre(tmp_path, monkeypatch):
     configuracion = Configuracion()
 
     assert configuracion.url_bd.get_secret_value() == URL_VALIDA
+
+
+def test_notificacion_gee_esta_desactivada_por_defecto():
+    configuracion = Configuracion(_env_file=None, url_bd=URL_VALIDA)
+
+    assert configuracion.url_notificacion_gee is None
+    assert configuracion.timeout_notificacion_gee_s == 10.0
+
+
+@pytest.mark.parametrize("valor", ["", "   "])
+def test_url_notificacion_gee_vacia_se_interpreta_como_none(monkeypatch, valor):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv("URL_NOTIFICACION_GEE", valor)
+
+    configuracion = Configuracion(_env_file=None)
+
+    assert configuracion.url_notificacion_gee is None
+
+
+def test_lee_url_y_timeout_de_notificacion_gee(monkeypatch):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv(
+        "URL_NOTIFICACION_GEE",
+        "https://e10-gee-api.vercel.app/api/eventos/estado-transferencia",
+    )
+    monkeypatch.setenv("TIMEOUT_NOTIFICACION_GEE_S", "12.5")
+
+    configuracion = Configuracion(_env_file=None)
+
+    assert (
+        str(configuracion.url_notificacion_gee)
+        == "https://e10-gee-api.vercel.app/api/eventos/estado-transferencia"
+    )
+    assert configuracion.timeout_notificacion_gee_s == 12.5
+
+
+@pytest.mark.parametrize("url", ["no-es-url", "ftp://ejemplo.com/ruta"])
+def test_rechaza_url_notificacion_gee_invalida(monkeypatch, url):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv("URL_NOTIFICACION_GEE", url)
+
+    with pytest.raises(ValidationError, match="url_notificacion_gee"):
+        Configuracion(_env_file=None)
+
+
+@pytest.mark.parametrize("valor", ["0", "-5", "nan", "inf"])
+def test_rechaza_timeout_notificacion_gee_no_positivo_o_no_finito(monkeypatch, valor):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv("TIMEOUT_NOTIFICACION_GEE_S", valor)
+
+    with pytest.raises(ValidationError, match="timeout_notificacion_gee_s"):
+        Configuracion(_env_file=None)

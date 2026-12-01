@@ -25,11 +25,16 @@ FechaHora = Annotated[datetime, WithJsonSchema({"type": "string", "format": "dat
 ImporteJSON = Annotated[Decimal, WithJsonSchema({"type": "number", "format": "double"})]
 
 
+def serializar_json_decimal(contenido: Any) -> bytes:
+    """Serializa Decimal como número JSON exacto en UTF-8 sin pasar por float."""
+    return simplejson.dumps(contenido, use_decimal=True, ensure_ascii=False).encode("utf-8")
+
+
 class RespuestaJSONDecimal(JSONResponse):
     """Escribe los Decimal como números JSON sin pasar por float (16650.00, no "16650.00")."""
 
     def render(self, content: Any) -> bytes:
-        return simplejson.dumps(content, use_decimal=True, ensure_ascii=False).encode("utf-8")
+        return serializar_json_decimal(content)
 
 
 class SolTransf(BaseModel):
