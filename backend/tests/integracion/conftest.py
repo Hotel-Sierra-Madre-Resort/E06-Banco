@@ -22,7 +22,8 @@ from tests.integracion import datos
 from tests.integracion.bd_pruebas import recrear_base, vaciar_tablas
 from tests.integracion.contrato import cliente_que_valida_el_contrato
 
-RAIZ = Path(__file__).resolve().parents[2]
+BACKEND = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[3]
 
 
 class ConfiguracionPruebas(BaseSettings):
@@ -38,7 +39,7 @@ def url_bd_pruebas() -> str:
 
 @pytest.fixture(scope="session")
 def config_alembic(url_bd_pruebas: str) -> Config:
-    config = Config(RAIZ / "alembic.ini", attributes={"configurar_logging": False})
+    config = Config(BACKEND / "alembic.ini", attributes={"configurar_logging": False})
     config.set_main_option("sqlalchemy.url", url_bd_pruebas.replace("%", "%%"))
     return config
 

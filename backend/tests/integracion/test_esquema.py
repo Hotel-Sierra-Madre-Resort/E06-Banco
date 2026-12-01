@@ -16,7 +16,7 @@ from app.configuracion import obtener_configuracion
 from app.modelos import Base
 from tests.integracion.bd_pruebas import conectar
 
-RAIZ = Path(__file__).resolve().parents[2]
+BACKEND = Path(__file__).resolve().parents[2]
 LOGGER_CREADO_ANTES_DE_MIGRAR = logging.getLogger("app.prueba_de_migraciones")
 
 TABLAS = Base.metadata.tables
@@ -224,7 +224,7 @@ def test_las_migraciones_se_conectan_con_el_rol_dueno(monkeypatch, url_bd_prueba
     monkeypatch.setenv("URL_BD_PROPIETARIO", url_bd_pruebas)
     obtener_configuracion.cache_clear()
     try:
-        config = Config(RAIZ / "alembic.ini", attributes={"configurar_logging": False})
+        config = Config(BACKEND / "alembic.ini", attributes={"configurar_logging": False})
         command.current(config)
     finally:
         obtener_configuracion.cache_clear()

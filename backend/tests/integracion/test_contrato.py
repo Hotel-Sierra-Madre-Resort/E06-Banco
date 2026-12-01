@@ -14,7 +14,7 @@ from tests.integracion.contrato import (
     validador,
 )
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[3]
 
 SOLTRANSF_TRANSFERENCIA = {
     "folio_solicitud": "RES-2026-000001",

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app.semilla import CLIENTES
 
-PAGINAS_DE_CUENTAS = Path(__file__).parents[2] / "guia" / "cuentas"
+PAGINAS_DE_CUENTAS = Path(__file__).resolve().parents[3] / "guia" / "cuentas"
 FILA_DE_CUENTA = re.compile(r"^\| `([0-9]{10})` \|(.+)\|$", re.MULTILINE)
 
 

@@ -1,6 +1,6 @@
 *
-!pyproject.toml
-!uv.lock
+!backend/pyproject.toml
+!backend/uv.lock
 !mkdocs.yml
 !guia/
 !postman/

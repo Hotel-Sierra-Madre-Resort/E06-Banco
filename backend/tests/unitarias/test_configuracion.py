@@ -7,7 +7,7 @@ from app.configuracion import Configuracion
 
 URL_VALIDA = "postgresql+asyncpg://usuario:clave@postgres:5432/banco"
 URL_PROPIETARIO = "postgresql+asyncpg://dueno:clave@postgres:5432/banco"
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(autouse=True)

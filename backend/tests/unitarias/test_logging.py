@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-CONFIGURACION = Path(__file__).resolve().parents[2] / "docker" / "logging.json"
+CONFIGURACION = Path(__file__).resolve().parents[3] / "docker" / "logging.json"
 LOGGERS_DE_UVICORN = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
 

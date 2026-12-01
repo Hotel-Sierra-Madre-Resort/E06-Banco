@@ -22,7 +22,9 @@ services:
   # El único servicio con la credencial del dueño del esquema: aplica las migraciones y termina.
   # La semilla también corre aquí: docker compose run --rm migraciones python -m app.semilla
   migraciones:
-    build: .
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     command: ["alembic", "upgrade", "head"]
     environment:
       URL_BD: postgresql+asyncpg://banco_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -33,7 +35,9 @@ services:
     restart: "no"
 
   api:
-    build: .
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       URL_BD: postgresql+asyncpg://banco_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
       ORIGENES_CORS: ${ORIGENES_CORS:-}

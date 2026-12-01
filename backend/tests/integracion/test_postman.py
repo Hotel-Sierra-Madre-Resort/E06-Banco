@@ -7,7 +7,7 @@ import pytest
 
 from tests.integracion.contrato import esquema_del_cuerpo, validador
 
-POSTMAN = Path(__file__).resolve().parents[2] / "postman"
+POSTMAN = Path(__file__).resolve().parents[3] / "postman"
 COLECCION = POSTMAN / "banco.postman_collection.json"
 ENTORNOS = {
     "local.postman_environment.json": "http://localhost:8080",
