@@ -56,6 +56,33 @@ jobs:
         env:
           NO_MKDOCS_2_WARNING: "1"
 
+  frontend:
+    name: Frontend (Vue)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "12.18.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - working-directory: frontend
+        run: pnpm typecheck
+      - working-directory: frontend
+        run: pnpm lint
+      - working-directory: frontend
+        run: pnpm test
+      - working-directory: frontend
+        run: pnpm build
+
   nginx:
     name: Configuración de nginx
     runs-on: ubuntu-24.04
