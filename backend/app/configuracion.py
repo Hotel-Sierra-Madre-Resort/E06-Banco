@@ -1,9 +1,10 @@
 """Configuración del servicio"""
 
+import ipaddress
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import PositiveInt, SecretStr, field_validator
+from pydantic import Field, HttpUrl, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -15,6 +16,35 @@ class Configuracion(BaseSettings):
     origenes_cors: Annotated[list[str], NoDecode] = []
     timeout_bloqueo_ms: PositiveInt = 5000
     timeout_consulta_ms: PositiveInt = 10000
+    url_notificacion_gee: HttpUrl | None = None
+    timeout_notificacion_gee_s: Annotated[float, Field(gt=0, le=60.0, allow_inf_nan=False)] = 10.0
+
+    @field_validator("url_notificacion_gee", mode="before")
+    @classmethod
+    def normalizar_url_vacia(cls, valor: object) -> object:
+        if isinstance(valor, str) and not valor.strip():
+            return None
+        return valor
+
+    @field_validator("url_notificacion_gee")
+    @classmethod
+    def exigir_https_publico(cls, valor: HttpUrl | None) -> HttpUrl | None:
+        if valor is None:
+            return None
+        if valor.scheme != "https":
+            raise ValueError("URL_NOTIFICACION_GEE debe usar https://")
+        if valor.username is not None or valor.password is not None:
+            raise ValueError("URL_NOTIFICACION_GEE no debe incluir credenciales en la URL")
+        host = (valor.host or "").strip("[]").rstrip(".").lower()
+        if host == "localhost" or host.endswith(".localhost"):
+            raise ValueError("URL_NOTIFICACION_GEE no puede apuntar a localhost")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            return valor
+        if not ip.is_global:
+            raise ValueError("URL_NOTIFICACION_GEE no puede apuntar a una IP no pública")
+        return valor
 
     @field_validator("url_bd", "url_bd_propietario")
     @classmethod
