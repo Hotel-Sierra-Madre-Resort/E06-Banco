@@ -155,7 +155,7 @@ async def test_error_5xx_o_red_reintenta_y_registra_error_si_se_agota(caplog, fa
     intentos = 0
     esperas_registradas: list[float] = []
 
-    def responder(request: httpx.Request) -> httpx.Response:
+    def responder(_request: httpx.Request) -> httpx.Response:
         nonlocal intentos
         intentos += 1
         if isinstance(fallo, int):
@@ -216,10 +216,89 @@ async def test_propaga_cancelled_error_durante_reintento():
             await notificador.notificar(hacer_comprobante())
 
 
-async def test_cerrar_cierra_el_cliente_propio():
+async def test_cerrar_cierra_el_cliente_propio_y_no_sigue_redirecciones():
     notificador = NotificadorGEE(URL_GEE, timeout_s=5.0)
     assert not notificador._cliente.is_closed
+    assert notificador._cliente.follow_redirects is False
 
     await notificador.cerrar()
 
     assert notificador._cliente.is_closed
+
+
+async def test_cerrar_no_cierra_un_cliente_inyectado():
+    def responder(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+        notificador = NotificadorGEE(URL_GEE, cliente=cliente)
+        await notificador.cerrar()
+        assert not cliente.is_closed
+
+
+async def test_error_4xx_sanea_saltos_de_linea_en_el_warning(caplog):
+    def responder(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, text="linea 1\nlinea 2\r\nlinea 3")
+
+    caplog.set_level(logging.WARNING)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+        notificador = NotificadorGEE(URL_GEE, cliente=cliente)
+        await notificador.notificar(hacer_comprobante())
+
+    warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "\n" not in warnings[0]
+    assert "\r" not in warnings[0]
+    assert "linea 1 linea 2 linea 3" in warnings[0]
+
+
+async def test_excepcion_inesperada_se_registra_y_no_se_propaga(caplog):
+    def responder(_request: httpx.Request) -> httpx.Response:
+        raise RuntimeError("fallo inesperado")
+
+    caplog.set_level(logging.ERROR)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+        notificador = NotificadorGEE(URL_GEE, cliente=cliente)
+        await notificador.notificar(hacer_comprobante())
+
+    errores = [r.message for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errores) == 1
+    assert "OP-2026-000318" in errores[0]
+    assert "GEE-2026-000001" in errores[0]
+
+
+async def test_descarta_con_warning_si_la_cola_esta_llena_y_luego_se_recupera(caplog):
+    peticiones: list[httpx.Request] = []
+    en_espera = asyncio.Event()
+    liberar = asyncio.Event()
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        peticiones.append(request)
+        return httpx.Response(200, json={"recibido": True})
+
+    async def dormir_controlado(_segundos: float) -> None:
+        en_espera.set()
+        await liberar.wait()
+
+    caplog.set_level(logging.WARNING)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+        notificador = NotificadorGEE(
+            URL_GEE,
+            esperas=(0.1,),
+            max_en_cola=1,
+            cliente=cliente,
+            dormir=dormir_controlado,
+        )
+        primera = asyncio.create_task(notificador.notificar(hacer_comprobante()))
+        await en_espera.wait()
+
+        await notificador.notificar(hacer_comprobante(folio_solicitud="GEE-2026-000002"))
+        liberar.set()
+        await primera
+
+        await notificador.notificar(hacer_comprobante(folio_solicitud="GEE-2026-000003"))
+
+    assert len(peticiones) == 2
+    warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "GEE-2026-000002" in warnings[0]

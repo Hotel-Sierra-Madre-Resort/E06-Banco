@@ -20,10 +20,14 @@ DESCRIPCION = (
 
 @asynccontextmanager
 async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
-    yield
-    if app.state.notificador_gee is not None:
-        await app.state.notificador_gee.cerrar()
-    await app.state.motor.dispose()
+    try:
+        yield
+    finally:
+        try:
+            if app.state.notificador_gee is not None:
+                await app.state.notificador_gee.cerrar()
+        finally:
+            await app.state.motor.dispose()
 
 
 def crear_app(configuracion: Configuracion | None = None) -> FastAPI:
