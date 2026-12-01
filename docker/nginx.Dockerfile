@@ -17,8 +17,21 @@ COPY mkdocs.yml ./
 COPY guia guia
 RUN .venv/bin/mkdocs build --strict
 
+FROM node:24-alpine AS frontend
+
+RUN npm install -g pnpm@12.18.0
+
+WORKDIR /frontend
+
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY frontend ./
+RUN pnpm build
+
 FROM nginx:1.30-alpine
 
 COPY --from=guia /guia/build/guia /usr/share/nginx/guia
+COPY --from=frontend /frontend/dist /usr/share/nginx/web
 COPY postman/banco.postman_collection.json postman/produccion.postman_environment.json \
      /usr/share/nginx/guia/descargas/

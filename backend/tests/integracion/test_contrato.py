@@ -112,8 +112,8 @@ def test_lo_que_responde_nginx_por_su_cuenta_valida_contra_error(documento, esta
 def test_nginx_responde_503_en_json_cuando_la_api_no_contesta_en_cada_ruta():
     texto = (RAIZ / "nginx" / "proxy-api.conf").read_text(encoding="utf-8")
 
-    # Un location con su propio error_page no hereda los del server: van en cada uno.
-    assert texto.count("error_page 502 504 = @servicio_no_disponible;") == 2
+    # Un location con su propio error_page no hereda los del server: van en cada ruta hacia la API.
+    assert texto.count("error_page 502 504 = @servicio_no_disponible;") == 3
 
 
 @pytest.mark.parametrize("configuracion", ["local.conf", "produccion.conf"])
@@ -121,7 +121,9 @@ def test_local_y_produccion_usan_el_mismo_proxy_y_limite(configuracion):
     texto = (RAIZ / "nginx" / configuracion).read_text(encoding="utf-8")
 
     assert "include /etc/nginx/proxy-api.conf;" in texto
-    assert "limit_req_zone $binary_remote_addr zone=transacciones" in texto
+    assert "map $request_method $clave_limite_transacciones" in texto
+    assert "POST $binary_remote_addr;" in texto
+    assert "limit_req_zone $clave_limite_transacciones zone=transacciones" in texto
 
 
 # --- SolTransf ---
