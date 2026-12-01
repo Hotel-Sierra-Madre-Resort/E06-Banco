@@ -1,5 +1,31 @@
 <script setup lang="ts">
 import { Lock } from "lucide-vue-next";
+
+import FiltrosBitacora from "@/components/bitacora/FiltrosBitacora.vue";
+import TablaTransacciones from "@/components/bitacora/TablaTransacciones.vue";
+import { LIMITE_POR_PAGINA, usarTransacciones } from "@/composables/usarTransacciones";
+
+const {
+  filtros,
+  desplazamiento,
+  transacciones,
+  total,
+  cargando,
+  error,
+  hayFiltrosActivos,
+  paginaActual,
+  totalPaginas,
+  hayPaginaAnterior,
+  hayPaginaSiguiente,
+  recargar,
+  limpiarFiltros,
+  irPaginaAnterior,
+  irPaginaSiguiente,
+} = usarTransacciones();
+
+function manejarSeleccion(): void {
+  // El modal de detalle se conecta en el paso siguiente.
+}
 </script>
 
 <template>
@@ -19,5 +45,36 @@ import { Lock } from "lucide-vue-next";
         movimientos.
       </p>
     </header>
+
+    <FiltrosBitacora
+      :filtros="filtros"
+      :total="total"
+      :cargando="cargando"
+      :hay-filtros-activos="hayFiltrosActivos"
+      @actualizar:q="filtros.q = $event"
+      @actualizar:estatus="filtros.estatus = $event"
+      @actualizar:tipo-operacion="filtros.tipo_operacion = $event"
+      @actualizar:sistema-solicitante="filtros.sistema_solicitante = $event"
+      @limpiar="limpiarFiltros"
+    />
+
+    <TablaTransacciones
+      :transacciones="transacciones"
+      :total="total"
+      :limite="LIMITE_POR_PAGINA"
+      :desplazamiento="desplazamiento"
+      :cargando="cargando"
+      :error="error"
+      :hay-filtros-activos="hayFiltrosActivos"
+      :pagina-actual="paginaActual"
+      :total-paginas="totalPaginas"
+      :hay-pagina-anterior="hayPaginaAnterior"
+      :hay-pagina-siguiente="hayPaginaSiguiente"
+      @seleccionar="manejarSeleccion"
+      @reintentar="recargar"
+      @limpiar-filtros="limpiarFiltros"
+      @pagina-anterior="irPaginaAnterior"
+      @pagina-siguiente="irPaginaSiguiente"
+    />
   </section>
 </template>
