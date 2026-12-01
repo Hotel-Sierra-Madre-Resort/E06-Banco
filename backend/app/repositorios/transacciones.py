@@ -32,6 +32,14 @@ class FiltrosTransacciones:
     sistema_solicitante: SistemaSolicitante | None = None
 
 
+@dataclass(frozen=True)
+class TransaccionDetallada:
+    transaccion: Transaccion
+    titular_origen: str | None
+    motivo_rechazo: str | None
+    movimientos: list[Movimiento]
+
+
 def escapar_like(texto: str) -> str:
     return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -116,9 +124,7 @@ class RepositorioTransacciones:
         ).all()
         return list(filas), int(total or 0)
 
-    async def obtener_detalle(
-        self, folio_operacion: str
-    ) -> tuple[Transaccion, str | None, str | None, list[Movimiento]] | None:
+    async def obtener_detalle(self, folio_operacion: str) -> TransaccionDetallada | None:
         if not FOLIO_OPERACION_RE.fullmatch(folio_operacion):
             return None
         fila = (
@@ -147,4 +153,9 @@ class RepositorioTransacciones:
                 )
             ).all()
         )
-        return transaccion, titular_origen, motivo_rechazo, movimientos
+        return TransaccionDetallada(
+            transaccion=transaccion,
+            titular_origen=titular_origen,
+            motivo_rechazo=motivo_rechazo,
+            movimientos=movimientos,
+        )

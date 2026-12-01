@@ -181,4 +181,11 @@ async def obtener_transaccion(
         return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
     if detalle is None:
         return RespuestaJSONDecimal(TRANSACCION_NO_ENCONTRADA.model_dump(), status_code=404)
-    return RespuestaJSONDecimal(DetalleTransaccion.desde_detalle(*detalle).model_dump())
+    return RespuestaJSONDecimal(
+        DetalleTransaccion.desde_detalle(
+            detalle.transaccion,
+            detalle.titular_origen,
+            detalle.motivo_rechazo,
+            detalle.movimientos,
+        ).model_dump()
+    )

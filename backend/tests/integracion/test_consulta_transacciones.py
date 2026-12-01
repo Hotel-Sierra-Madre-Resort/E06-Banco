@@ -218,16 +218,21 @@ async def test_parametros_invalidos_responden_422(cliente, params):
     assert respuesta.status_code == 422
 
 
-async def test_listado_con_bd_caida_responde_503():
+@pytest.fixture
+async def cliente_sin_bd():
     sin_bd = Configuracion(
         _env_file=None, url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas"
     )
     app = crear_app(sin_bd)
     try:
         async with cliente_que_valida_el_contrato(app) as cliente_local:
-            respuesta = await cliente_local.get(URL)
+            yield cliente_local
     finally:
         await app.state.motor.dispose()
+
+
+async def test_listado_con_bd_caida_responde_503(cliente_sin_bd):
+    respuesta = await cliente_sin_bd.get(URL)
 
     assert respuesta.status_code == 503
     assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
@@ -360,16 +365,8 @@ async def test_consulta_y_detalle_de_r06_con_campos_nulos(cliente):
         assert cuerpo[campo] is None
 
 
-async def test_detalle_con_bd_caida_responde_503():
-    sin_bd = Configuracion(
-        _env_file=None, url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas"
-    )
-    app = crear_app(sin_bd)
-    try:
-        async with cliente_que_valida_el_contrato(app) as cliente_local:
-            respuesta = await cliente_local.get(f"{URL}/OP-2026-000001")
-    finally:
-        await app.state.motor.dispose()
+async def test_detalle_con_bd_caida_responde_503(cliente_sin_bd):
+    respuesta = await cliente_sin_bd.get(f"{URL}/OP-2026-000001")
 
     assert respuesta.status_code == 503
     assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
