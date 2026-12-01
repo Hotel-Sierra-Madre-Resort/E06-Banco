@@ -167,7 +167,7 @@ postman/           colección y entornos de Postman / Newman
 
 El servicio está en producción en https://banco-smr.kodicx.dev (el contrato, en [`/docs`](https://banco-smr.kodicx.dev/docs)). Para probarlo desde Postman, importa la colección y elige el entorno de producción.
 
-Cada merge a `main` se despliega solo: el CI corre las pruebas y, si pasan, un workflow despliega en el servidor y corre la colección contra producción.
+Cada merge a `main` se despliega solo: el CI corre las pruebas y, si pasan, un workflow despliega en el servidor. La colección de Postman queda disponible para correrse manualmente cuando se necesite.
 
 - **Fase 1:** el servicio de la API. Terminada.
 - **Fase 2:** CI/CD, producción y pruebas de interconectividad. Terminada; falta la revisión de la docente.

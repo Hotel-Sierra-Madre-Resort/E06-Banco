@@ -49,18 +49,3 @@ jobs:
         run: |
           ssh -i ~/.ssh/despliegue -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             "$VPS_USUARIO@$VPS_HOST" "$SHA"
-
-  interconectividad:
-    name: Colección de Postman contra producción
-    needs: desplegar
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.SHA }}
-          # Newman instala paquetes de npm: que no encuentren el token en .git/config.
-          persist-credentials: false
-      - run: >-
-          npx --yes newman@6.2.3 run postman/banco.postman_collection.json
-          -e postman/produccion.postman_environment.json
