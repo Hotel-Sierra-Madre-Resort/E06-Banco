@@ -29,6 +29,11 @@ function crearResumen(indice: number, sobreescritura: Partial<ResumenTransaccion
   };
 }
 
+function extraerTextoPdf(doc: ReturnType<typeof construirPdfBitacora>): string {
+  const bytes = new Uint8Array(doc.output("arraybuffer"));
+  return new TextDecoder("latin1").decode(bytes);
+}
+
 describe("exportación PDF de la bitácora", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -59,10 +64,13 @@ describe("exportación PDF de la bitácora", () => {
       new Date("2026-11-30T15:30:00-07:00"),
     );
 
-    const bytes = new Uint8Array(documento.output("arraybuffer"));
-    const encabezado = new TextDecoder().decode(bytes.slice(0, 5));
-    expect(encabezado).toBe("%PDF-");
+    const texto = extraerTextoPdf(documento);
+    expect(texto.startsWith("%PDF-")).toBe(true);
     expect(documento.getNumberOfPages()).toBe(1);
+    expect(texto).toContain("SIERRA MADRE HOTEL RESORT");
+    expect(texto).toContain("OP-2026-000001");
+    expect(texto).toContain("$16,650.00");
+    expect(texto).toContain("R06");
   });
 
   it("pagina automáticamente cuando el listado visible excede una hoja", () => {
@@ -138,15 +146,38 @@ describe("exportación PDF de la bitácora", () => {
       movimientos: [],
     };
 
-    for (const detalle of [aprobada, retiroR06]) {
-      const pdf04 = construirPdfFR0604(detalle);
-      const bytes04 = new Uint8Array(pdf04.output("arraybuffer"));
-      expect(new TextDecoder().decode(bytes04.slice(0, 5))).toBe("%PDF-");
+    const pdf04Aprobada = extraerTextoPdf(construirPdfFR0604(aprobada));
+    expect(pdf04Aprobada.startsWith("%PDF-")).toBe(true);
+    expect(pdf04Aprobada).toContain("FR06-04");
+    expect(pdf04Aprobada).toContain("OP-2026-000001");
+    expect(pdf04Aprobada).toContain("RES-2026-000001");
+    expect(pdf04Aprobada).toContain("$16,650.00");
+    expect(pdf04Aprobada).toContain("$33,350.00");
+    expect(pdf04Aprobada).toContain("$116,650.00");
 
-      const pdf03 = construirPdfFR0603(detalle);
-      const bytes03 = new Uint8Array(pdf03.output("arraybuffer"));
-      expect(new TextDecoder().decode(bytes03.slice(0, 5))).toBe("%PDF-");
-    }
+    const pdf04R06 = extraerTextoPdf(construirPdfFR0604(retiroR06));
+    expect(pdf04R06.startsWith("%PDF-")).toBe(true);
+    expect(pdf04R06).toContain("Solicitud incompleta");
+    expect(pdf04R06).toContain("Sin movimientos");
+
+    const pdf03Aprobada = extraerTextoPdf(construirPdfFR0603(aprobada));
+    expect(pdf03Aprobada.startsWith("%PDF-")).toBe(true);
+    expect(pdf03Aprobada).toContain("FR06-03");
+    expect(pdf03Aprobada).toContain("Mariana Salcido Ruiz");
+    expect(pdf03Aprobada).toContain("Pago reservaci");
+
+    const pdf03R06 = extraerTextoPdf(construirPdfFR0603(retiroR06));
+    expect(pdf03R06.startsWith("%PDF-")).toBe(true);
+
+    const textosLargos: DetalleTransaccion = {
+      ...aprobada,
+      titular_origen: `${"Nombre Largo Hotel Sierra Madre ".repeat(3)}Final`,
+      concepto: `${"Referencia extendida reservacion ".repeat(3)}`,
+    };
+    const pdf03Largo = extraerTextoPdf(construirPdfFR0603(textosLargos));
+    expect(pdf03Largo.startsWith("%PDF-")).toBe(true);
+    expect(pdf03Largo).toContain("Nombre Largo Hotel Sierra Madre");
+    expect(pdf03Largo).toContain("Referencia extendida");
 
     expect(exportarFR0604Pdf(aprobada)).toBe("FR06-04_OP-2026-000001.pdf");
     expect(exportarFR0603Pdf(aprobada)).toBe("FR06-03_RES-2026-000001.pdf");

@@ -20,6 +20,10 @@ const {
   totalPaginas,
   hayPaginaAnterior,
   hayPaginaSiguiente,
+  actualizarBusqueda,
+  actualizarEstatus,
+  actualizarTipoOperacion,
+  actualizarSistemaSolicitante,
   recargar,
   limpiarFiltros,
   irPaginaAnterior,
@@ -113,10 +117,10 @@ onScopeDispose(() => {
       :total="total"
       :cargando="cargando"
       :hay-filtros-activos="hayFiltrosActivos"
-      @actualizar:q="filtros.q = $event"
-      @actualizar:estatus="filtros.estatus = $event"
-      @actualizar:tipo-operacion="filtros.tipo_operacion = $event"
-      @actualizar:sistema-solicitante="filtros.sistema_solicitante = $event"
+      @actualizar:q="actualizarBusqueda"
+      @actualizar:estatus="actualizarEstatus"
+      @actualizar:tipo-operacion="actualizarTipoOperacion"
+      @actualizar:sistema-solicitante="actualizarSistemaSolicitante"
       @limpiar="limpiarFiltros"
     >
       <template #acciones>

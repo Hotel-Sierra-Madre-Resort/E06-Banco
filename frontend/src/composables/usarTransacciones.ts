@@ -1,4 +1,4 @@
-import { computed, onMounted, onScopeDispose, reactive, ref, watch } from "vue";
+import { computed, onMounted, onScopeDispose, reactive, ref } from "vue";
 
 import {
   ErrorServicio,
@@ -103,51 +103,46 @@ export function usarTransacciones() {
     }
   }
 
-  watch(
-    () => filtros.q,
-    () => {
-      cancelarTemporizador();
-      temporizadorBusqueda = setTimeout(() => {
-        temporizadorBusqueda = null;
-        desplazamiento.value = 0;
-        void cargar();
-      }, DEBOUNCE_BUSQUEDA_MS);
-    },
-  );
-
-  watch(
-    () => [filtros.estatus, filtros.tipo_operacion, filtros.sistema_solicitante],
-    () => {
-      cancelarTemporizador();
+  function actualizarBusqueda(valor: string): void {
+    filtros.q = valor;
+    cancelarTemporizador();
+    temporizadorBusqueda = setTimeout(() => {
+      temporizadorBusqueda = null;
       desplazamiento.value = 0;
       void cargar();
-    },
-  );
+    }, DEBOUNCE_BUSQUEDA_MS);
+  }
+
+  function actualizarSelect<K extends "estatus" | "tipo_operacion" | "sistema_solicitante">(
+    campo: K,
+    valor: EstadoFiltrosBitacora[K],
+  ): void {
+    filtros[campo] = valor;
+    cancelarTemporizador();
+    desplazamiento.value = 0;
+    void cargar();
+  }
+
+  function actualizarEstatus(valor: Estatus | ""): void {
+    actualizarSelect("estatus", valor);
+  }
+
+  function actualizarTipoOperacion(valor: TipoOperacion | ""): void {
+    actualizarSelect("tipo_operacion", valor);
+  }
+
+  function actualizarSistemaSolicitante(valor: SistemaSolicitante | ""): void {
+    actualizarSelect("sistema_solicitante", valor);
+  }
 
   function limpiarFiltros(): void {
     cancelarTemporizador();
-    const tenianSelects =
-      filtros.estatus !== "" ||
-      filtros.tipo_operacion !== "" ||
-      filtros.sistema_solicitante !== "";
-    const teniaTexto = filtros.q !== "";
-
     filtros.q = "";
     filtros.estatus = "";
     filtros.tipo_operacion = "";
     filtros.sistema_solicitante = "";
     desplazamiento.value = 0;
-
-    if (!tenianSelects && !teniaTexto) {
-      void cargar();
-      return;
-    }
-
-    // Si solo había búsqueda de texto, la recarga inmediata evita esperar 300 ms al limpiar.
-    if (!tenianSelects && teniaTexto) {
-      cancelarTemporizador();
-      void cargar();
-    }
+    void cargar();
   }
 
   function irPaginaAnterior(): void {
@@ -186,6 +181,10 @@ export function usarTransacciones() {
     totalPaginas,
     hayPaginaAnterior,
     hayPaginaSiguiente,
+    actualizarBusqueda,
+    actualizarEstatus,
+    actualizarTipoOperacion,
+    actualizarSistemaSolicitante,
     recargar: cargar,
     limpiarFiltros,
     irPaginaAnterior,

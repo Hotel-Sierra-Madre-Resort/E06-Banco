@@ -48,12 +48,12 @@ const emit = defineEmits<{
       <ul class="space-y-1">
         <li>
           <RouterLink
-            v-slot="{ isExactActive }"
+            v-slot="{ isExactActive, href, navigate }"
             to="/"
             custom
           >
             <a
-              href="/"
+              :href="href"
               :aria-current="isExactActive ? 'page' : undefined"
               :class="[
                 'relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
@@ -61,9 +61,11 @@ const emit = defineEmits<{
                   ? 'bg-sidebar-accent font-medium text-sidebar-foreground'
                   : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
               ]"
-              @click.prevent="
-                $router.push('/');
-                emit('cerrar');
+              @click="
+                (evento) => {
+                  void navigate(evento);
+                  emit('cerrar');
+                }
               "
             >
               <span

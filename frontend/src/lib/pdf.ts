@@ -117,10 +117,12 @@ function dibujarEncabezadoBitacora(
     14,
     { align: "right" },
   );
-  doc.text(`Filtros: ${resumirFiltrosActivos(filtros)}`, 279.4 - margenX, 19.5, {
-    align: "right",
-    maxWidth: 145,
-  });
+  const lineaFiltros = ajustarTextoUnaLinea(
+    doc,
+    `Filtros: ${resumirFiltrosActivos(filtros)}`,
+    145,
+  );
+  doc.text(lineaFiltros, 279.4 - margenX, 19.5, { align: "right" });
 
   doc.setDrawColor(212, 212, 216);
   doc.line(margenX, 23, margenX + anchoUtil, 23);
@@ -315,6 +317,18 @@ function dibujarBandaSeccion(
   return y + alto;
 }
 
+function calcularAltoCeldaDato(
+  doc: jsPDF,
+  valor: string,
+  ancho: number,
+  altoMinimo: number,
+): number {
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  const lineas = doc.splitTextToSize(valor, ancho - 7);
+  return Math.max(altoMinimo, 6.5 + lineas.length * 4);
+}
+
 function dibujarCeldaDato(
   doc: jsPDF,
   x: number,
@@ -335,7 +349,24 @@ function dibujarCeldaDato(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(24, 24, 27);
-  doc.text(valor, x + 3.5, y + 9.8, { maxWidth: ancho - 7 });
+  doc.text(doc.splitTextToSize(valor, ancho - 7), x + 3.5, y + 9.8);
+}
+
+function dibujarFilaColumnas(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  anchos: readonly number[],
+  textos: readonly string[],
+  yTexto: number,
+): void {
+  let cursorX = x;
+  for (let i = 0; i < textos.length; i += 1) {
+    const alineacion = i >= 2 ? "right" : "left";
+    const xTexto = alineacion === "right" ? cursorX + anchos[i] - 3 : cursorX + 3;
+    doc.text(textos[i], xTexto, y + yTexto, { align: alineacion });
+    cursorX += anchos[i];
+  }
 }
 
 function dibujarCasillasFila(
@@ -484,8 +515,17 @@ export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
   y += altoFila;
 
   if (detalle.motivo_rechazo) {
-    dibujarCeldaDato(doc, margenX, y, anchoTotal, 14, "MOTIVO DE RECHAZO:", detalle.motivo_rechazo);
-    y += 14;
+    const altoMotivo = calcularAltoCeldaDato(doc, detalle.motivo_rechazo, anchoTotal, 14);
+    dibujarCeldaDato(
+      doc,
+      margenX,
+      y,
+      anchoTotal,
+      altoMotivo,
+      "MOTIVO DE RECHAZO:",
+      detalle.motivo_rechazo,
+    );
+    y += altoMotivo;
   }
 
   y += 6;
@@ -506,20 +546,19 @@ export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
     );
   } else {
     const anchos = [35, 50, 49, 49.9];
-    const cabeceras = ["Tipo", "Cuenta", "Importe", "Saldo resultante"];
     doc.setFillColor(250, 250, 250);
     doc.rect(margenX, y, anchoTotal, 7, "FD");
     doc.setFont("helvetica", "bold");
     doc.setFontSize(7.8);
     doc.setTextColor(63, 63, 70);
-
-    let cx = margenX;
-    for (let i = 0; i < cabeceras.length; i += 1) {
-      const alineacion = i >= 2 ? "right" : "left";
-      const tx = alineacion === "right" ? cx + anchos[i] - 3 : cx + 3;
-      doc.text(cabeceras[i], tx, y + 4.7, { align: alineacion });
-      cx += anchos[i];
-    }
+    dibujarFilaColumnas(
+      doc,
+      margenX,
+      y,
+      anchos,
+      ["Tipo", "Cuenta", "Importe", "Saldo resultante"],
+      4.7,
+    );
     y += 7;
 
     doc.setFont("helvetica", "normal");
@@ -528,19 +567,19 @@ export function construirPdfFR0604(detalle: DetalleTransaccion): jsPDF {
       doc.setDrawColor(212, 212, 216);
       doc.rect(margenX, y, anchoTotal, 7.5, "S");
       doc.setTextColor(24, 24, 27);
-      const valores = [
-        etiquetaTipoMovimiento(mov.tipo_movimiento),
-        mov.numero_cuenta,
-        formatearImporte(mov.importe),
-        formatearImporte(mov.saldo_resultante),
-      ];
-      let mx = margenX;
-      for (let i = 0; i < valores.length; i += 1) {
-        const alineacion = i >= 2 ? "right" : "left";
-        const tx = alineacion === "right" ? mx + anchos[i] - 3 : mx + 3;
-        doc.text(valores[i], tx, y + 5, { align: alineacion });
-        mx += anchos[i];
-      }
+      dibujarFilaColumnas(
+        doc,
+        margenX,
+        y,
+        anchos,
+        [
+          etiquetaTipoMovimiento(mov.tipo_movimiento),
+          mov.numero_cuenta,
+          formatearImporte(mov.importe),
+          formatearImporte(mov.saldo_resultante),
+        ],
+        5,
+      );
       y += 7.5;
     }
   }
@@ -618,34 +657,34 @@ export function construirPdfFR0603(detalle: DetalleTransaccion): jsPDF {
   );
   y += altoFila;
 
+  const titular = detalle.titular_origen ?? "—";
+  const altoTitular = calcularAltoCeldaDato(doc, titular, anchoTotal, altoFila);
   dibujarCeldaDato(
     doc,
     margenX,
     y,
     anchoTotal,
-    altoFila,
+    altoTitular,
     "TITULAR DE LA CUENTA ORIGEN:",
-    detalle.titular_origen ?? "—",
+    titular,
   );
-  y += altoFila;
+  y += altoTitular;
 
-  dibujarCeldaDato(
-    doc,
-    margenX,
-    y,
-    mitad,
-    16,
-    "IMPORTE:",
-    formatearImporte(detalle.importe),
+  const importe = formatearImporte(detalle.importe);
+  const concepto = detalle.concepto ?? "—";
+  const altoImporteConcepto = Math.max(
+    calcularAltoCeldaDato(doc, importe, mitad, 16),
+    calcularAltoCeldaDato(doc, concepto, mitad, 16),
   );
+  dibujarCeldaDato(doc, margenX, y, mitad, altoImporteConcepto, "IMPORTE:", importe);
   dibujarCeldaDato(
     doc,
     margenX + mitad,
     y,
     mitad,
-    16,
+    altoImporteConcepto,
     "CONCEPTO / REFERENCIA:",
-    detalle.concepto ?? "—",
+    concepto,
   );
 
   return doc;

@@ -250,4 +250,45 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     await wrapper.get('[data-testid="backdrop-modal"]').trigger("click");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
+
+  it("bloquea el scroll del body y atrapa Tab y Shift+Tab dentro del diálogo", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        respuestaJson({
+          total: 1,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [crearResumenBase()],
+        }),
+      )
+      .mockResolvedValueOnce(respuestaJson(crearDetalleBase()));
+
+    const wrapper = mount(BitacoraVista, { attachTo: document.body });
+    await flushPromises();
+
+    expect(document.body.style.overflow).toBe("");
+
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+
+    expect(document.body.style.overflow).toBe("hidden");
+
+    const botonCerrar = wrapper.get('button[data-testid="cerrar-modal"]').element as HTMLElement;
+    const botonPdf = wrapper.get('button[data-testid="boton-pdf-modal"]').element as HTMLElement;
+
+    botonPdf.focus();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+    expect(document.activeElement).toBe(botonCerrar);
+
+    botonCerrar.focus();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(botonPdf);
+
+    await wrapper.get('button[data-testid="cerrar-modal"]').trigger("click");
+    expect(document.body.style.overflow).toBe("");
+
+    wrapper.unmount();
+  });
 });

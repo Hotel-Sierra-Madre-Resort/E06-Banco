@@ -24,7 +24,8 @@ RUN npm install -g pnpm@12.18.0
 WORKDIR /frontend
 
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile
 
 COPY frontend ./
 RUN pnpm build

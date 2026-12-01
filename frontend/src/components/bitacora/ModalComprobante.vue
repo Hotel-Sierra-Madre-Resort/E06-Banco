@@ -27,8 +27,28 @@ const error = ref<string | null>(null);
 const errorPdf = ref<string | null>(null);
 const pestanaActiva = ref<PestanaFormato>("FR06-04");
 const botonCerrarRef = ref<HTMLButtonElement | null>(null);
+const dialogoRef = ref<HTMLElement | null>(null);
 
 let controladorActivo: AbortController | null = null;
+let overflowPrevio: string | null = null;
+let scrollBloqueado = false;
+
+const SELECTOR_ENFOCABLES =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function bloquearScrollBody(): void {
+  if (typeof document === "undefined" || scrollBloqueado) return;
+  overflowPrevio = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+  scrollBloqueado = true;
+}
+
+function restaurarScrollBody(): void {
+  if (typeof document === "undefined" || !scrollBloqueado) return;
+  document.body.style.overflow = overflowPrevio ?? "";
+  overflowPrevio = null;
+  scrollBloqueado = false;
+}
 
 function cancelarCarga(): void {
   if (controladorActivo) {
@@ -70,8 +90,33 @@ async function cargarDetalle(folio: string): Promise<void> {
 }
 
 function manejarTeclado(evento: KeyboardEvent): void {
-  if (evento.key === "Escape" && props.folioOperacion !== null) {
+  if (props.folioOperacion === null) return;
+
+  if (evento.key === "Escape") {
     emit("cerrar");
+    return;
+  }
+
+  if (evento.key === "Tab" && dialogoRef.value) {
+    const enfocables = Array.from(
+      dialogoRef.value.querySelectorAll<HTMLElement>(SELECTOR_ENFOCABLES),
+    );
+    if (enfocables.length === 0) return;
+
+    const primero = enfocables[0];
+    const ultimo = enfocables[enfocables.length - 1];
+    const activo = document.activeElement;
+    const dentroDelModal = activo instanceof HTMLElement && dialogoRef.value.contains(activo);
+
+    if (evento.shiftKey) {
+      if (!dentroDelModal || activo === primero) {
+        evento.preventDefault();
+        ultimo.focus();
+      }
+    } else if (!dentroDelModal || activo === ultimo) {
+      evento.preventDefault();
+      primero.focus();
+    }
   }
 }
 
@@ -96,12 +141,15 @@ watch(
   async (nuevoFolio, anteriorFolio) => {
     if (nuevoFolio) {
       window.addEventListener("keydown", manejarTeclado);
+      bloquearScrollBody();
       void cargarDetalle(nuevoFolio);
       await nextTick();
       botonCerrarRef.value?.focus();
     } else if (anteriorFolio) {
       window.removeEventListener("keydown", manejarTeclado);
+      restaurarScrollBody();
       cancelarCarga();
+      cargando.value = false;
       detalle.value = null;
       error.value = null;
     }
@@ -111,6 +159,7 @@ watch(
 
 onScopeDispose(() => {
   window.removeEventListener("keydown", manejarTeclado);
+  restaurarScrollBody();
   cancelarCarga();
 });
 </script>
@@ -123,6 +172,7 @@ onScopeDispose(() => {
     @click.self="emit('cerrar')"
   >
     <div
+      ref="dialogoRef"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-modal-comprobante"
@@ -172,8 +222,11 @@ onScopeDispose(() => {
             <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p class="font-semibold">
-                Operación rechazada
-                <template v-if="detalle.codigo_rechazo"> · {{ detalle.codigo_rechazo }}</template>
+                {{
+                  detalle.codigo_rechazo
+                    ? `Operación rechazada · ${detalle.codigo_rechazo}`
+                    : "Operación rechazada"
+                }}
               </p>
               <p v-if="detalle.motivo_rechazo" class="mt-0.5">{{ detalle.motivo_rechazo }}</p>
             </div>

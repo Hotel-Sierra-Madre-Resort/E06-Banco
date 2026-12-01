@@ -300,4 +300,36 @@ describe("BitacoraVista (IG 6.1)", () => {
       /^bitacora_transacciones_\d{4}-\d{2}-\d{2}\.pdf$/,
     );
   });
+
+  it("limpia solo q sin disparar una segunda petición por debounce residual", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () =>
+        respuestaJson({
+          total: 1,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [crearTransaccion()],
+        }),
+      );
+
+    const wrapper = mount(BitacoraVista);
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("Mariana");
+    await vi.advanceTimersByTimeAsync(320);
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await wrapper.get('button[data-testid="boton-limpiar-filtros-barra"]').trigger("click");
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(350);
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[2]?.[0])).toBe(
+      "/api/transacciones?limite=100&desplazamiento=0",
+    );
+  });
 });

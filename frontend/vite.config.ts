@@ -32,6 +32,10 @@ export default defineConfig({
         target: destinoApi,
         changeOrigin: true,
       },
+      "/guia": {
+        target: destinoApi,
+        changeOrigin: true,
+      },
     },
   },
   test: {
