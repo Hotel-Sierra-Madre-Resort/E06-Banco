@@ -1,0 +1,41 @@
+from datetime import datetime
+from decimal import Decimal
+
+import simplejson
+
+from app.esquemas import ListadoTransacciones, RespuestaJSONDecimal, ResumenTransaccion
+from app.modelos import Transaccion
+from app.repositorios.transacciones import escapar_like
+
+
+def test_escapar_like_escapa_barra_porcentaje_y_guion_bajo():
+    assert escapar_like(r"100%_desc\final") == r"100\%\_desc\\final"
+
+
+def test_resumen_transaccion_serializa_fecha_hermosillo_e_importe_decimal():
+    transaccion = Transaccion(
+        folio_operacion="OP-2026-000001",
+        folio_solicitud="RES-2026-000001",
+        sistema_solicitante="RES",
+        tipo_operacion="TRANSFERENCIA",
+        cuenta_origen="3514126802",
+        cuenta_destino="8103021410",
+        importe=Decimal("16650.00"),
+        concepto="Anticipo",
+        estatus="APROBADA",
+        codigo_rechazo=None,
+        fecha_hora=datetime(2026, 11, 15, 9, 4, 12),
+    )
+
+    listado = ListadoTransacciones(
+        total=1,
+        limite=100,
+        desplazamiento=0,
+        transacciones=[ResumenTransaccion.desde_transaccion(transaccion)],
+    )
+    cuerpo = simplejson.loads(RespuestaJSONDecimal(listado.model_dump()).body, parse_float=Decimal)
+
+    assert cuerpo["total"] == 1
+    assert cuerpo["transacciones"][0]["fecha_hora"] == "2026-11-15T09:04:12-07:00"
+    assert cuerpo["transacciones"][0]["importe"] == Decimal("16650.00")
+    assert cuerpo["transacciones"][0]["concepto"] == "Anticipo"

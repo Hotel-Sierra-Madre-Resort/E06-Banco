@@ -91,6 +91,20 @@ CUERPO_SOLTRANSF = {
 }
 
 
+def campos_comprobante(transaccion: Transaccion) -> dict[str, Any]:
+    return {
+        "folio_operacion": transaccion.folio_operacion,
+        "folio_solicitud": transaccion.folio_solicitud,
+        "fecha_hora": transaccion.fecha_hora.replace(tzinfo=ZONA_HORARIA),
+        "tipo_operacion": transaccion.tipo_operacion,
+        "cuenta_origen": transaccion.cuenta_origen,
+        "cuenta_destino": transaccion.cuenta_destino,
+        "importe": transaccion.importe,
+        "estatus": transaccion.estatus,
+        "codigo_rechazo": transaccion.codigo_rechazo,
+    }
+
+
 class EdoTransf(BaseModel):
     folio_operacion: str = Field(pattern=PATRON_FOLIO_OPERACION)
     folio_solicitud: str | None = Field(max_length=20)
@@ -108,17 +122,27 @@ class EdoTransf(BaseModel):
 
     @classmethod
     def desde_transaccion(cls, transaccion: Transaccion) -> EdoTransf:
+        return cls(**campos_comprobante(transaccion))
+
+
+class ResumenTransaccion(EdoTransf):
+    sistema_solicitante: SistemaSolicitante | None
+    concepto: str | None
+
+    @classmethod
+    def desde_transaccion(cls, transaccion: Transaccion) -> ResumenTransaccion:
         return cls(
-            folio_operacion=transaccion.folio_operacion,
-            folio_solicitud=transaccion.folio_solicitud,
-            fecha_hora=transaccion.fecha_hora.replace(tzinfo=ZONA_HORARIA),
-            tipo_operacion=transaccion.tipo_operacion,
-            cuenta_origen=transaccion.cuenta_origen,
-            cuenta_destino=transaccion.cuenta_destino,
-            importe=transaccion.importe,
-            estatus=transaccion.estatus,
-            codigo_rechazo=transaccion.codigo_rechazo,
+            **campos_comprobante(transaccion),
+            sistema_solicitante=transaccion.sistema_solicitante,
+            concepto=transaccion.concepto,
         )
+
+
+class ListadoTransacciones(BaseModel):
+    total: int
+    limite: int
+    desplazamiento: int
+    transacciones: list[ResumenTransaccion]
 
 
 class Error(BaseModel):

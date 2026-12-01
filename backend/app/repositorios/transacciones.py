@@ -1,15 +1,58 @@
+from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, select, text
+from sqlalchemy import ColumnElement, Select, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dominio import formatear_folio_operacion, secuencia_de_folios
+from app.dominio import (
+    Estatus,
+    SistemaSolicitante,
+    TipoOperacion,
+    formatear_folio_operacion,
+    secuencia_de_folios,
+)
 from app.modelos import Movimiento, Transaccion
 
 
 class FolioSolicitudRepetido(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class FiltrosTransacciones:
+    q: str | None = None
+    estatus: Estatus | None = None
+    tipo_operacion: TipoOperacion | None = None
+    sistema_solicitante: SistemaSolicitante | None = None
+
+
+def escapar_like(texto: str) -> str:
+    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def condiciones_filtro(filtros: FiltrosTransacciones) -> list[ColumnElement[bool]]:
+    condiciones: list[ColumnElement[bool]] = []
+    texto = (filtros.q or "").strip()
+    if texto:
+        patron = f"%{escapar_like(texto)}%"
+        condiciones.append(
+            or_(
+                Transaccion.folio_operacion.ilike(patron, escape="\\"),
+                Transaccion.folio_solicitud.ilike(patron, escape="\\"),
+                Transaccion.cuenta_origen.ilike(patron, escape="\\"),
+                Transaccion.cuenta_destino.ilike(patron, escape="\\"),
+                Transaccion.concepto.ilike(patron, escape="\\"),
+            )
+        )
+    for columna, valor in (
+        (Transaccion.estatus, filtros.estatus),
+        (Transaccion.tipo_operacion, filtros.tipo_operacion),
+        (Transaccion.sistema_solicitante, filtros.sistema_solicitante),
+    ):
+        if valor is not None:
+            condiciones.append(columna == valor)
+    return condiciones
 
 
 def restriccion_violada(error: IntegrityError) -> str | None:
@@ -49,3 +92,21 @@ class RepositorioTransacciones:
             raise
         self.sesion.add_all(movimientos)
         await self.sesion.flush()
+
+    async def listar(
+        self, filtros: FiltrosTransacciones, limite: int, desplazamiento: int
+    ) -> tuple[list[Transaccion], int]:
+        condiciones = condiciones_filtro(filtros)
+        total = await self.sesion.scalar(
+            select(func.count()).select_from(Transaccion).where(*condiciones)
+        )
+        filas = (
+            await self.sesion.scalars(
+                select(Transaccion)
+                .where(*condiciones)
+                .order_by(Transaccion.fecha_hora.desc(), Transaccion.folio_operacion.desc())
+                .limit(limite)
+                .offset(desplazamiento)
+            )
+        ).all()
+        return list(filas), int(total or 0)

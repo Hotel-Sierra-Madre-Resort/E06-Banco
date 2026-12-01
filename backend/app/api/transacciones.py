@@ -3,13 +3,21 @@ import logging
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bd import obtener_sesion
-from app.esquemas import CUERPO_SOLTRANSF, EdoTransf, Error, RespuestaJSONDecimal
+from app.dominio import Estatus, SistemaSolicitante, TipoOperacion
+from app.esquemas import (
+    CUERPO_SOLTRANSF,
+    EdoTransf,
+    Error,
+    ListadoTransacciones,
+    RespuestaJSONDecimal,
+    ResumenTransaccion,
+)
 from app.repositorios.cuentas import RepositorioCuentas
-from app.repositorios.transacciones import RepositorioTransacciones
+from app.repositorios.transacciones import FiltrosTransacciones, RepositorioTransacciones
 from app.servicios.procesador import ProcesadorTransacciones
 from app.servicios.reglas import validar_solicitud
 
@@ -32,6 +40,12 @@ def obtener_procesador(
     return ProcesadorTransacciones(
         sesion, RepositorioCuentas(sesion), RepositorioTransacciones(sesion)
     )
+
+
+def obtener_repositorio_transacciones(
+    sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
+) -> RepositorioTransacciones:
+    return RepositorioTransacciones(sesion)
 
 
 def decimal_o_texto(numero: str) -> Decimal | str:
@@ -90,3 +104,45 @@ async def procesar_transaccion(
         logger.exception("No se pudo registrar la transacción, ni siquiera como R05")
         return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
     return RespuestaJSONDecimal(EdoTransf.desde_transaccion(transaccion).model_dump())
+
+
+@router.get(
+    "",
+    response_class=RespuestaJSONDecimal,
+    response_model=ListadoTransacciones,
+    summary="Listar transacciones con filtros y paginación",
+    operation_id="listarTransacciones",
+    responses={
+        503: {
+            "model": Error,
+            "description": "La base de datos no está disponible.",
+        }
+    },
+)
+async def listar_transacciones(
+    repositorio: Annotated[RepositorioTransacciones, Depends(obtener_repositorio_transacciones)],
+    q: str | None = None,
+    estatus: Estatus | None = None,
+    tipo_operacion: TipoOperacion | None = None,
+    sistema_solicitante: SistemaSolicitante | None = None,
+    limite: Annotated[int, Query(ge=1, le=500)] = 100,
+    desplazamiento: Annotated[int, Query(ge=0)] = 0,
+) -> RespuestaJSONDecimal:
+    filtros = FiltrosTransacciones(
+        q=q,
+        estatus=estatus,
+        tipo_operacion=tipo_operacion,
+        sistema_solicitante=sistema_solicitante,
+    )
+    try:
+        filas, total = await repositorio.listar(filtros, limite, desplazamiento)
+    except Exception:
+        logger.exception("No se pudo consultar el listado de transacciones")
+        return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
+    respuesta = ListadoTransacciones(
+        total=total,
+        limite=limite,
+        desplazamiento=desplazamiento,
+        transacciones=[ResumenTransaccion.desde_transaccion(fila) for fila in filas],
+    )
+    return RespuestaJSONDecimal(respuesta.model_dump())
