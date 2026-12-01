@@ -3,6 +3,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from app.api.transacciones import obtener_procesador
 from app.servicios.notificacion_gee import NotificadorGEE
 from tests.integracion.contrato import cliente_que_valida_el_contrato
 from tests.integracion.datos import HOTEL, MARIANA, URL, enviar, movimientos, saldo, solicitud
@@ -67,7 +68,7 @@ async def entorno_gee(crear_app_de_pruebas):
 
     try:
         async with cliente_que_valida_el_contrato(app) as cliente:
-            yield cliente, peticiones, respuesta_actual
+            yield app, cliente, peticiones, respuesta_actual
     finally:
         await cliente_mock.aclose()
 
@@ -85,7 +86,7 @@ async def test_sin_url_notificacion_gee_no_crea_notificador(app, crear_cuenta, c
 async def test_transferencia_aprobada_de_gee_envia_el_mismo_comprobante(
     entorno_gee, crear_cuenta, motor
 ):
-    cliente, peticiones, _ = entorno_gee
+    _, cliente, peticiones, _ = entorno_gee
     await crear_cuentas_gee(crear_cuenta)
 
     respuesta = await enviar(cliente, solicitud_gee())
@@ -99,7 +100,7 @@ async def test_transferencia_aprobada_de_gee_envia_el_mismo_comprobante(
 
 
 async def test_rechazo_r03_de_gee_envia_el_mismo_comprobante(entorno_gee, crear_cuenta):
-    cliente, peticiones, _ = entorno_gee
+    _, cliente, peticiones, _ = entorno_gee
     await crear_cuentas_gee(crear_cuenta)
 
     respuesta = await enviar(
@@ -118,7 +119,7 @@ async def test_rechazo_r03_de_gee_envia_el_mismo_comprobante(entorno_gee, crear_
 
 
 async def test_rechazo_r06_con_folio_gee_valido_envia_comprobante(entorno_gee):
-    cliente, peticiones, _ = entorno_gee
+    _, cliente, peticiones, _ = entorno_gee
 
     respuesta = await enviar(
         cliente,
@@ -133,7 +134,7 @@ async def test_rechazo_r06_con_folio_gee_valido_envia_comprobante(entorno_gee):
 
 
 async def test_folio_repetido_de_gee_notifica_el_comprobante_original(entorno_gee, crear_cuenta):
-    cliente, peticiones, _ = entorno_gee
+    _, cliente, peticiones, _ = entorno_gee
     await crear_cuentas_gee(crear_cuenta)
 
     primera = await enviar(cliente, solicitud_gee())
@@ -146,7 +147,7 @@ async def test_folio_repetido_de_gee_notifica_el_comprobante_original(entorno_ge
 
 
 async def test_no_notifica_otros_sistemas_r06_sin_folio_ni_json_invalido(entorno_gee, crear_cuenta):
-    cliente, peticiones, _ = entorno_gee
+    _, cliente, peticiones, _ = entorno_gee
     await crear_cuenta(MARIANA, saldo="20000.00")
     await crear_cuenta(
         HOTEL, saldo="0.00", titular="Hotel Resort Sierra Madre", tipo_cliente="COMERCIAL"
@@ -157,27 +158,53 @@ async def test_no_notifica_otros_sistemas_r06_sin_folio_ni_json_invalido(entorno
         cliente,
         solicitud_gee(folio_solicitud="RES-2026-000002"),
     )
+    r06_folio_malformado = await enviar(
+        cliente,
+        solicitud_gee(folio_solicitud="GEE-invalido"),
+    )
     invalido = await cliente.post(URL, content=b"no json")
 
     assert otra.status_code == 200
     assert r06_sin_folio.status_code == 200
     assert r06_sin_folio.json()["folio_solicitud"] is None
+    assert r06_folio_malformado.status_code == 200
+    assert r06_folio_malformado.json()["folio_solicitud"] is None
     assert invalido.status_code == 400
     assert peticiones == []
 
 
+async def test_503_servicio_no_disponible_no_notifica_a_gee(entorno_gee):
+    app, cliente, peticiones, _ = entorno_gee
+
+    class ProcesadorCaido:
+        async def procesar(self, _solicitud):
+            raise RuntimeError("bd caída")
+
+    app.dependency_overrides[obtener_procesador] = lambda: ProcesadorCaido()
+    try:
+        respuesta = await enviar(cliente, solicitud_gee())
+    finally:
+        app.dependency_overrides.clear()
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
+    assert peticiones == []
+
+
 @pytest.mark.parametrize(
-    "handler",
+    ("handler", "intentos_esperados"),
     [
-        lambda _req: httpx.Response(500, text="error interno"),
-        lambda req: (_ for _ in ()).throw(httpx.ConnectError("sin red", request=req)),
+        (lambda _req: httpx.Response(400, text="rechazo"), 1),
+        (lambda _req: httpx.Response(500, text="error interno"), 2),
+        (lambda req: (_ for _ in ()).throw(httpx.ConnectError("sin red", request=req)), 2),
+        (lambda req: (_ for _ in ()).throw(httpx.ReadTimeout("", request=req)), 2),
     ],
-    ids=["http-500", "error-red"],
+    ids=["http-400", "http-500", "error-red", "timeout"],
 )
 async def test_fallo_en_gee_no_afecta_la_transaccion_ni_los_saldos(
-    entorno_gee, crear_cuenta, motor, handler
+    entorno_gee, crear_cuenta, motor, handler, intentos_esperados
 ):
-    cliente, peticiones, respuesta_actual = entorno_gee
+    _, cliente, peticiones, respuesta_actual = entorno_gee
     respuesta_actual["valor"] = handler
     await crear_cuentas_gee(crear_cuenta)
 
@@ -188,4 +215,4 @@ async def test_fallo_en_gee_no_afecta_la_transaccion_ni_los_saldos(
     assert await saldo(motor, GEE_CON_FONDOS) == Decimal("4000.00")
     assert await saldo(motor, GEE_RECEPTORA) == Decimal("1000.00")
     assert len(await movimientos(motor)) == 2
-    assert len(peticiones) == 2
+    assert len(peticiones) == intentos_esperados

@@ -77,6 +77,7 @@ async def crear_app_de_pruebas(url_bd_pruebas: str) -> AsyncIterator[Callable[..
     creadas: list[FastAPI] = []
 
     def crear(**ajustes: Any) -> FastAPI:
+        ajustes.setdefault("url_notificacion_gee", None)
         app = crear_app(Configuracion(_env_file=None, url_bd=url_bd_pruebas, **ajustes))
         atender_con_el_rol_de_la_app(app.state.motor)
         creadas.append(app)
@@ -84,9 +85,11 @@ async def crear_app_de_pruebas(url_bd_pruebas: str) -> AsyncIterator[Callable[..
 
     yield crear
     for app in creadas:
-        if app.state.notificador_gee is not None:
-            await app.state.notificador_gee.cerrar()
-        await app.state.motor.dispose()
+        try:
+            if app.state.notificador_gee is not None:
+                await app.state.notificador_gee.cerrar()
+        finally:
+            await app.state.motor.dispose()
 
 
 @pytest.fixture

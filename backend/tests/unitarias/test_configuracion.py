@@ -111,15 +111,16 @@ def test_sin_origenes_cors_la_lista_queda_vacia(monkeypatch):
 
 def test_env_example_documenta_todas_las_variables():
     lineas = (RAIZ / ".env.example").read_text(encoding="utf-8").splitlines()
-    variables = {
-        linea.split("=", 1)[0].strip()
+    valores = dict(
+        (linea.split("=", 1)[0].strip(), linea.split("=", 1)[1].strip())
         for linea in lineas
         if "=" in linea and not linea.lstrip().startswith("#")
-    }
+    )
 
     otras = {"URL_BD_PRUEBAS", "POSTGRES_APP_PASSWORD"}
     esperadas = {campo.upper() for campo in Configuracion.model_fields} | otras
-    assert esperadas <= variables
+    assert esperadas <= set(valores)
+    assert valores["URL_NOTIFICACION_GEE"] == ""
 
 
 def test_lee_env_desde_el_directorio_padre(tmp_path, monkeypatch):
@@ -167,7 +168,19 @@ def test_lee_url_y_timeout_de_notificacion_gee(monkeypatch):
     assert configuracion.timeout_notificacion_gee_s == 12.5
 
 
-@pytest.mark.parametrize("url", ["no-es-url", "ftp://ejemplo.com/ruta"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "no-es-url",
+        "ftp://ejemplo.com/ruta",
+        "http://e10-gee-api.vercel.app/hook",
+        "https://u:p@e10-gee-api.vercel.app/hook",
+        "https://169.254.169.254/hook",
+        "https://127.0.0.1/hook",
+        "https://localhost/hook",
+        "https://[::1]/hook",
+    ],
+)
 def test_rechaza_url_notificacion_gee_invalida(monkeypatch, url):
     monkeypatch.setenv("URL_BD", URL_VALIDA)
     monkeypatch.setenv("URL_NOTIFICACION_GEE", url)
@@ -176,8 +189,8 @@ def test_rechaza_url_notificacion_gee_invalida(monkeypatch, url):
         Configuracion(_env_file=None)
 
 
-@pytest.mark.parametrize("valor", ["0", "-5", "nan", "inf"])
-def test_rechaza_timeout_notificacion_gee_no_positivo_o_no_finito(monkeypatch, valor):
+@pytest.mark.parametrize("valor", ["0", "-5", "nan", "inf", "-inf", "", "60.1", "10000"])
+def test_rechaza_timeout_notificacion_gee_fuera_de_rango(monkeypatch, valor):
     monkeypatch.setenv("URL_BD", URL_VALIDA)
     monkeypatch.setenv("TIMEOUT_NOTIFICACION_GEE_S", valor)
 

@@ -6,4 +6,5 @@ set -e
 exec uvicorn --factory app.main:crear_app \
     --host 0.0.0.0 --port 8000 \
     --proxy-headers --no-server-header \
+    --timeout-graceful-shutdown 5 \
     --log-config docker/logging.json

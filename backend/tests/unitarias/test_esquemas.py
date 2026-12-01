@@ -16,4 +16,11 @@ def test_respuesta_json_decimal_delega_en_serializar_json_decimal():
 
     respuesta = RespuestaJSONDecimal(contenido)
 
+    assert respuesta.body == b'{"importe": 0.30, "codigo_rechazo": null}'
     assert respuesta.body == serializar_json_decimal(contenido)
+
+
+def test_serializar_json_decimal_preserva_valor_limite():
+    cuerpo = serializar_json_decimal({"importe": Decimal("9999999999.99")})
+
+    assert cuerpo == b'{"importe": 9999999999.99}'

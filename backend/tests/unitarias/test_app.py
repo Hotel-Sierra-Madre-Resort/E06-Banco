@@ -2,9 +2,10 @@ import httpx
 import pytest
 
 from app.configuracion import Configuracion
-from app.main import crear_app
+from app.main import ciclo_de_vida, crear_app
 
 URL_VALIDA = "postgresql+asyncpg://usuario:clave@postgres:5432/banco"
+URL_GEE = "https://e10-gee-api.vercel.app/api/eventos/estado-transferencia"
 
 
 def cliente_para(configuracion: Configuracion) -> httpx.AsyncClient:
@@ -52,3 +53,72 @@ async def test_sin_origenes_configurados_no_envia_cabeceras_cors(configuracion):
         respuesta = await cliente.get("/openapi.json", headers={"Origin": "https://otro.example"})
 
     assert "access-control-allow-origin" not in respuesta.headers
+
+
+def espiar_motor(app, al_liberar) -> None:
+    motor_original = app.state.motor
+
+    class MotorEspia:
+        async def dispose(self) -> None:
+            al_liberar()
+            await motor_original.dispose()
+
+    app.state.motor = MotorEspia()
+
+
+async def test_ciclo_de_vida_cierra_notificador_y_motor_con_url_gee(monkeypatch):
+    app = crear_app(
+        Configuracion(
+            _env_file=None,
+            url_bd=URL_VALIDA,
+            url_notificacion_gee=URL_GEE,
+            timeout_notificacion_gee_s=7.5,
+        )
+    )
+    assert app.state.notificador_gee is not None
+    assert app.state.notificador_gee._timeout_s == 7.5
+    eventos: list[str] = []
+    cerrar_original = app.state.notificador_gee.cerrar
+
+    async def cerrar_espia() -> None:
+        eventos.append("cerrar")
+        await cerrar_original()
+
+    monkeypatch.setattr(app.state.notificador_gee, "cerrar", cerrar_espia)
+    espiar_motor(app, lambda: eventos.append("dispose"))
+
+    async with ciclo_de_vida(app):
+        assert eventos == []
+
+    assert eventos == ["cerrar", "dispose"]
+
+
+async def test_ciclo_de_vida_sin_url_gee_libera_motor(configuracion):
+    app = crear_app(configuracion)
+    assert app.state.notificador_gee is None
+    eventos: list[str] = []
+    espiar_motor(app, lambda: eventos.append("dispose"))
+
+    async with ciclo_de_vida(app):
+        pass
+
+    assert eventos == ["dispose"]
+
+
+async def test_ciclo_de_vida_libera_motor_aunque_falle_cierre_del_notificador(monkeypatch):
+    app = crear_app(Configuracion(_env_file=None, url_bd=URL_VALIDA, url_notificacion_gee=URL_GEE))
+    eventos: list[str] = []
+
+    async def cerrar_con_error() -> None:
+        raise RuntimeError("fallo al cerrar cliente")
+
+    monkeypatch.setattr(app.state.notificador_gee, "cerrar", cerrar_con_error)
+    espiar_motor(app, lambda: eventos.append("dispose"))
+
+    try:
+        with pytest.raises(RuntimeError, match="fallo al cerrar cliente"):
+            async with ciclo_de_vida(app):
+                pass
+        assert eventos == ["dispose"]
+    finally:
+        await app.state.notificador_gee._cliente.aclose()
