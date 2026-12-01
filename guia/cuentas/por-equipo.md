@@ -77,4 +77,4 @@ Las dos cuentas de cliente están a nombre del líder de cada equipo. En `titula
 
 ## ¿Necesitas más cuentas?
 
-Si tu módulo necesita otro cliente o más cuentas para sus pruebas, pídeselas al Equipo 6 (ver [Referencia](../referencia.md#contacto)). Por ahora las cuentas solo se dan de alta del lado del Banco.
+Si tu módulo necesita otro cliente o más cuentas para sus pruebas, pídeselas al Equipo 6. Por ahora las cuentas solo se dan de alta del lado del Banco.

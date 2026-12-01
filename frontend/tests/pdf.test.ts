@@ -1,0 +1,195 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
+import {
+  construirPdfBitacora,
+  construirPdfFR0603,
+  construirPdfFR0604,
+  descargadorPdf,
+  exportarBitacoraPdf,
+  exportarFR0603Pdf,
+  exportarFR0604Pdf,
+} from "@/lib/pdf";
+
+function crearResumen(indice: number, sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
+  const consecutivo = String(indice).padStart(6, "0");
+  return {
+    folio_operacion: `OP-2026-${consecutivo}`,
+    folio_solicitud: `RES-2026-${consecutivo}`,
+    fecha_hora: "2026-11-15T09:04:12-07:00",
+    tipo_operacion: "TRANSFERENCIA",
+    cuenta_origen: "3514126802",
+    cuenta_destino: "8103021410",
+    importe: 16650.0,
+    estatus: "APROBADA",
+    codigo_rechazo: null,
+    sistema_solicitante: "RES",
+    concepto: "Pago reservación SMR-2026-00142",
+    ...sobreescritura,
+  };
+}
+
+function extraerTextoPdf(doc: ReturnType<typeof construirPdfBitacora>): string {
+  const bytes = new Uint8Array(doc.output("arraybuffer"));
+  return new TextDecoder("latin1").decode(bytes);
+}
+
+describe("exportación PDF de la bitácora", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("construye un documento PDF válido con encabezado, filtros y campos nulos", () => {
+    const documento = construirPdfBitacora(
+      [
+        crearResumen(1),
+        crearResumen(2, {
+          folio_solicitud: null,
+          tipo_operacion: "RETIRO",
+          cuenta_origen: null,
+          cuenta_destino: null,
+          importe: null,
+          estatus: "RECHAZADA",
+          codigo_rechazo: "R06",
+          sistema_solicitante: null,
+          concepto: null,
+        }),
+      ],
+      {
+        q: "SMR",
+        estatus: "RECHAZADA",
+        tipo_operacion: "",
+        sistema_solicitante: "RES",
+      },
+      new Date("2026-11-30T15:30:00-07:00"),
+    );
+
+    const texto = extraerTextoPdf(documento);
+    expect(texto.startsWith("%PDF-")).toBe(true);
+    expect(documento.getNumberOfPages()).toBe(1);
+    expect(texto).toContain("SIERRA MADRE HOTEL RESORT");
+    expect(texto).toContain("OP-2026-000001");
+    expect(texto).toContain("$16,650.00");
+    expect(texto).toContain("R06");
+
+    const docMultilinea = construirPdfBitacora(
+      [crearResumen(1, { concepto: "Linea 1\nLinea 2\r\nLinea 3" })],
+      { q: "", estatus: "", tipo_operacion: "", sistema_solicitante: "" },
+      new Date("2026-11-30T15:30:00-07:00"),
+    );
+    const textoMultilinea = extraerTextoPdf(docMultilinea);
+    expect(textoMultilinea).toContain("Linea 1 Linea 2");
+  });
+
+  it("pagina automáticamente cuando el listado visible excede una hoja", () => {
+    const filas = Array.from({ length: 45 }, (_, idx) => crearResumen(idx + 1));
+    const documento = construirPdfBitacora(
+      filas,
+      {
+        q: "",
+        estatus: "",
+        tipo_operacion: "",
+        sistema_solicitante: "",
+      },
+      new Date("2026-11-30T15:30:00-07:00"),
+    );
+
+    expect(documento.getNumberOfPages()).toBeGreaterThanOrEqual(2);
+  });
+
+  it("descarga el archivo bitacora_transacciones_<YYYY-MM-DD>.pdf usando fecha Hermosillo", () => {
+    const fechaReferencia = new Date("2026-11-30T15:30:00-07:00");
+    const guardarSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+
+    const nombre = exportarBitacoraPdf(
+      [crearResumen(1)],
+      { q: "", estatus: "", tipo_operacion: "", sistema_solicitante: "" },
+      fechaReferencia,
+    );
+
+    expect(nombre).toBe("bitacora_transacciones_2026-11-30.pdf");
+    expect(guardarSpy).toHaveBeenCalledTimes(1);
+    expect(guardarSpy.mock.calls[0]?.[1]).toBe("bitacora_transacciones_2026-11-30.pdf");
+  });
+
+  it("genera PDF vectorial válido para FR06-04 y FR06-03 en aprobada, retiro y R06", () => {
+    const guardarSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+
+    const aprobada: DetalleTransaccion = {
+      ...crearResumen(1),
+      titular_origen: "Mariana Salcido Ruiz",
+      motivo_rechazo: null,
+      fecha_hora_solicitud: "2026-11-15T09:04:10-07:00",
+      movimientos: [
+        {
+          tipo_movimiento: "RETIRO",
+          numero_cuenta: "3514126802",
+          importe: 16650.0,
+          saldo_resultante: 33350.0,
+        },
+        {
+          tipo_movimiento: "DEPOSITO",
+          numero_cuenta: "8103021410",
+          importe: 16650.0,
+          saldo_resultante: 116650.0,
+        },
+      ],
+    };
+
+    const retiroR06: DetalleTransaccion = {
+      ...crearResumen(2, {
+        folio_solicitud: null,
+        tipo_operacion: "RETIRO",
+        cuenta_origen: null,
+        cuenta_destino: null,
+        importe: null,
+        estatus: "RECHAZADA",
+        codigo_rechazo: "R06",
+        sistema_solicitante: null,
+        concepto: null,
+      }),
+      titular_origen: null,
+      motivo_rechazo: "Solicitud incompleta o importe inválido",
+      fecha_hora_solicitud: null,
+      movimientos: [],
+    };
+
+    const pdf04Aprobada = extraerTextoPdf(construirPdfFR0604(aprobada));
+    expect(pdf04Aprobada.startsWith("%PDF-")).toBe(true);
+    expect(pdf04Aprobada).toContain("FR06-04");
+    expect(pdf04Aprobada).toContain("OP-2026-000001");
+    expect(pdf04Aprobada).toContain("RES-2026-000001");
+    expect(pdf04Aprobada).toContain("$16,650.00");
+    expect(pdf04Aprobada).toContain("$33,350.00");
+    expect(pdf04Aprobada).toContain("$116,650.00");
+
+    const pdf04R06 = extraerTextoPdf(construirPdfFR0604(retiroR06));
+    expect(pdf04R06.startsWith("%PDF-")).toBe(true);
+    expect(pdf04R06).toContain("Solicitud incompleta");
+    expect(pdf04R06).toContain("Sin movimientos");
+
+    const pdf03Aprobada = extraerTextoPdf(construirPdfFR0603(aprobada));
+    expect(pdf03Aprobada.startsWith("%PDF-")).toBe(true);
+    expect(pdf03Aprobada).toContain("FR06-03");
+    expect(pdf03Aprobada).toContain("Mariana Salcido Ruiz");
+    expect(pdf03Aprobada).toContain("Pago reservaci");
+
+    const pdf03R06 = extraerTextoPdf(construirPdfFR0603(retiroR06));
+    expect(pdf03R06.startsWith("%PDF-")).toBe(true);
+
+    const textosLargos: DetalleTransaccion = {
+      ...aprobada,
+      titular_origen: `${"Nombre Largo Hotel Sierra Madre ".repeat(3)}Final`,
+      concepto: `${"Referencia extendida reservacion ".repeat(3)}`,
+    };
+    const pdf03Largo = extraerTextoPdf(construirPdfFR0603(textosLargos));
+    expect(pdf03Largo.startsWith("%PDF-")).toBe(true);
+    expect(pdf03Largo).toContain("Nombre Largo Hotel Sierra Madre");
+    expect(pdf03Largo).toContain("Referencia extendida");
+
+    expect(exportarFR0604Pdf(aprobada)).toBe("FR06-04_OP-2026-000001.pdf");
+    expect(exportarFR0603Pdf(aprobada)).toBe("FR06-03_RES-2026-000001.pdf");
+    expect(exportarFR0603Pdf(retiroR06)).toBe("FR06-03_OP-2026-000002.pdf");
+    expect(guardarSpy).toHaveBeenCalledTimes(3);
+  });
+});

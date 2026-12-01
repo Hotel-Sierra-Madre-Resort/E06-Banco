@@ -6,16 +6,18 @@ Los demás sistemas del hotel (RES, VST, VGS, SRE, SPA, GEE, GJA y CIO) le enví
 
 ## Cómo funciona
 
-Hay un solo endpoint de negocio: `POST /api/transacciones`.
+El servicio expone un endpoint de negocio para transacciones y dos rutas de consulta para la bitácora:
 
-- El cuerpo es la solicitud de transferencia, **SolTransf (8)**, y la respuesta es el comprobante, **EdoTransf (9)**.
-- El tipo de operación sale de `cuenta_destino`:
-  - si es distinta de la cuenta de origen, es TRANSFERENCIA;
-  - si es igual, es DEPOSITO;
-  - si viene vacía, nula o no viene, es RETIRO.
-- Si llega de nuevo un `folio_solicitud` que ya se procesó, se devuelve el comprobante original y no se vuelve a procesar.
+- `POST /api/transacciones`: el cuerpo es la solicitud de transferencia, **SolTransf (8)**, y la respuesta es el comprobante, **EdoTransf (9)**.
+  - El tipo de operación sale de `cuenta_destino`:
+    - si es distinta de la cuenta de origen, es TRANSFERENCIA;
+    - si es igual, es DEPOSITO;
+    - si viene vacía, nula o no viene, es RETIRO.
+  - Si llega de nuevo un `folio_solicitud` que ya se procesó, se devuelve el comprobante original y no se vuelve a procesar.
+- `GET /api/transacciones`: consulta paginada y filtrada (`q`, `estatus`, `tipo_operacion`, `sistema_solicitante`, `limite`, `desplazamiento`) para la bitácora de transacciones (**IG 6.1**).
+- `GET /api/transacciones/{folio_operacion}`: detalle completo con `titular_origen`, `motivo_rechazo`, `fecha_hora_solicitud` y los movimientos generados.
 
-Toda solicitud que se pueda leer como JSON responde **200**, ya sea aprobada o rechazada. Si se rechaza, el comprobante trae uno de estos códigos:
+En `POST /api/transacciones`, toda solicitud que se pueda leer como JSON responde **200**, ya sea aprobada o rechazada. Si se rechaza, el comprobante trae uno de estos códigos:
 
 | Código | Motivo |
 |---|---|
@@ -43,7 +45,11 @@ docker compose up -d --build
 docker compose run --rm migraciones python -m app.semilla
 ```
 
-Después abre http://localhost:8080/docs.
+Después abre:
+
+- http://localhost:8080/ — Bitácora de transacciones (**IG 6.1**, solo lectura, con exportación CSV/PDF y formatos oficiales **FR06-03** / **FR06-04**).
+- http://localhost:8080/guia/ — Guía de integración.
+- http://localhost:8080/docs — Contrato OpenAPI interactivo.
 
 - Al arrancar, la API aplica las migraciones de la base de datos.
 - La semilla carga cuentas de prueba. Puedes ejecutarla más de una vez: no duplica cuentas ni cambia saldos.
@@ -82,7 +88,7 @@ La semilla crea 28 cuentas:
   - otra cuenta de cliente con saldo bajo, para probar R03.
 - Una cuenta inactiva, `3514126810`, para probar R01 y R02.
 
-Las dos cuentas de cliente de cada sistema están a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `app/semilla.py`.
+Las dos cuentas de cliente de cada sistema están a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `backend/app/semilla.py`.
 
 ## Colección de Postman
 
@@ -96,9 +102,12 @@ También se puede importar en Postman y elegir el entorno.
 
 ## Desarrollo y pruebas
 
+### Backend y guía de integración
+
 Requisitos: Python 3.15 y [uv](https://docs.astral.sh/uv/).
 
 ```bash
+cd backend
 uv sync
 uv run ruff check . && uv run ruff format --check .
 uv run pytest
@@ -109,21 +118,49 @@ Las pruebas de integración usan el Postgres del stack local, así que antes tie
 **Esa base se borra y se vuelve a crear en cada ejecución.** Para correr solo las pruebas que no necesitan base de datos:
 
 ```bash
-uv run pytest tests/unitarias
+cd backend && uv run pytest tests/unitarias
+```
+
+Para construir la guía de integración desde la raíz:
+
+```bash
+uv run --project backend --group docs mkdocs build --strict
+```
+
+### Frontend (Bitácora IG 6.1)
+
+Requisitos: Node 24+ y `pnpm` 12.18.0. Con el stack local levantado (`docker compose up -d`), `vite` reenvía `/api/*`, `/docs`, `/redoc` y `/openapi.json` a `http://localhost:${PUERTO_LOCAL:-8080}`.
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
 
 ## Estructura
 
 ```
-app/
-  api/           endpoint HTTP
-  servicios/     reglas R01–R06 y flujo de la transacción
-  repositorios/  acceso a cuentas y transacciones
-  esquemas.py    SolTransf, EdoTransf y Error
-  semilla.py     cuentas de prueba
-alembic/         migraciones
-nginx/           proxy local
-tests/           pruebas unitarias y de integración
+backend/
+  app/
+    api/           endpoints HTTP
+    servicios/     reglas R01–R06 y flujo de la transacción
+    repositorios/  acceso a cuentas y transacciones
+    esquemas.py    SolTransf, EdoTransf, consulta de bitácora y Error
+    semilla.py     cuentas de prueba
+  alembic/         migraciones
+  tests/           pruebas unitarias y de integración
+frontend/
+  src/
+    api/           cliente HTTP tipado
+    components/    layout Concierge, tabla, filtros y formatos FR06-03/FR06-04
+    composables/   tema claro/oscuro y consulta paginada de transacciones
+    lib/           formateo MXN/Hermosillo, exportación CSV y PDF vectorial
+    pages/         Bitácora de transacciones (IG 6.1)
+  tests/           pruebas unitarias en Vitest
+guia/              documentación de integración (MkDocs)
+nginx/             configuración local y de producción (SPA + API)
+postman/           colección y entornos de Postman / Newman
 ```
 
 ## Estado
