@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import transacciones
 from app.bd import crear_fabrica_sesiones, crear_motor
 from app.configuracion import Configuracion, obtener_configuracion
+from app.servicios.notificacion_gee import NotificadorGEE
 
 TITULO = "API de Transacciones Bancarias (E6 · BCO)"
 DESCRIPCION = (
@@ -20,6 +21,8 @@ DESCRIPCION = (
 @asynccontextmanager
 async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
     yield
+    if app.state.notificador_gee is not None:
+        await app.state.notificador_gee.cerrar()
     await app.state.motor.dispose()
 
 
@@ -31,6 +34,14 @@ def crear_app(configuracion: Configuracion | None = None) -> FastAPI:
         configuracion.url_bd, configuracion.timeout_bloqueo_ms, configuracion.timeout_consulta_ms
     )
     app.state.fabrica_sesiones = crear_fabrica_sesiones(app.state.motor)
+    app.state.notificador_gee = (
+        NotificadorGEE(
+            str(configuracion.url_notificacion_gee),
+            timeout_s=configuracion.timeout_notificacion_gee_s,
+        )
+        if configuracion.url_notificacion_gee is not None
+        else None
+    )
 
     if configuracion.origenes_cors:
         app.add_middleware(

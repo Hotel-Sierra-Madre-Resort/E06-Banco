@@ -84,6 +84,8 @@ async def crear_app_de_pruebas(url_bd_pruebas: str) -> AsyncIterator[Callable[..
 
     yield crear
     for app in creadas:
+        if app.state.notificador_gee is not None:
+            await app.state.notificador_gee.cerrar()
         await app.state.motor.dispose()
 
 

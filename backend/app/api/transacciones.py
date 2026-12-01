@@ -3,7 +3,7 @@ import logging
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bd import obtener_sesion
@@ -19,6 +19,7 @@ from app.esquemas import (
 )
 from app.repositorios.cuentas import RepositorioCuentas
 from app.repositorios.transacciones import FiltrosTransacciones, RepositorioTransacciones
+from app.servicios.notificacion_gee import NotificadorGEE, debe_notificar_gee
 from app.servicios.procesador import ProcesadorTransacciones
 from app.servicios.reglas import validar_solicitud
 
@@ -51,6 +52,10 @@ def obtener_repositorio_transacciones(
     sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
 ) -> RepositorioTransacciones:
     return RepositorioTransacciones(sesion)
+
+
+def obtener_notificador_gee(request: Request) -> NotificadorGEE | None:
+    return request.app.state.notificador_gee
 
 
 def decimal_o_texto(numero: str) -> Decimal | str:
@@ -96,7 +101,9 @@ def leer_objeto_json(cuerpo: bytes) -> dict[str, object] | None:
 )
 async def procesar_transaccion(
     request: Request,
+    tareas: BackgroundTasks,
     procesador: Annotated[ProcesadorTransacciones, Depends(obtener_procesador)],
+    notificador_gee: Annotated[NotificadorGEE | None, Depends(obtener_notificador_gee)],
 ) -> RespuestaJSONDecimal:
     datos = leer_objeto_json(await request.body())
     if datos is None:
@@ -108,7 +115,11 @@ async def procesar_transaccion(
     except Exception:
         logger.exception("No se pudo registrar la transacción, ni siquiera como R05")
         return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
-    return RespuestaJSONDecimal(EdoTransf.desde_transaccion(transaccion).model_dump())
+
+    comprobante = EdoTransf.desde_transaccion(transaccion)
+    if notificador_gee is not None and debe_notificar_gee(comprobante.folio_solicitud):
+        tareas.add_task(notificador_gee.notificar, comprobante)
+    return RespuestaJSONDecimal(comprobante.model_dump())
 
 
 @router.get(
