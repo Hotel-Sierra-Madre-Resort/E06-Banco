@@ -10,6 +10,7 @@ from app.bd import obtener_sesion
 from app.dominio import Estatus, SistemaSolicitante, TipoOperacion
 from app.esquemas import (
     CUERPO_SOLTRANSF,
+    DetalleTransaccion,
     EdoTransf,
     Error,
     ListadoTransacciones,
@@ -31,6 +32,10 @@ JSON_INVALIDO = Error(
 SERVICIO_NO_DISPONIBLE = Error(
     error="SERVICIO_NO_DISPONIBLE",
     mensaje="El servicio no está disponible; intente de nuevo más tarde.",
+)
+TRANSACCION_NO_ENCONTRADA = Error(
+    error="TRANSACCION_NO_ENCONTRADA",
+    mensaje="No existe una transacción con el folio indicado.",
 )
 
 
@@ -146,3 +151,34 @@ async def listar_transacciones(
         transacciones=[ResumenTransaccion.desde_transaccion(fila) for fila in filas],
     )
     return RespuestaJSONDecimal(respuesta.model_dump())
+
+
+@router.get(
+    "/{folio_operacion}",
+    response_class=RespuestaJSONDecimal,
+    response_model=DetalleTransaccion,
+    summary="Consultar detalle de una transacción",
+    operation_id="obtenerTransaccion",
+    responses={
+        404: {
+            "model": Error,
+            "description": "No existe una transacción con ese folio.",
+        },
+        503: {
+            "model": Error,
+            "description": "La base de datos no está disponible.",
+        },
+    },
+)
+async def obtener_transaccion(
+    folio_operacion: str,
+    repositorio: Annotated[RepositorioTransacciones, Depends(obtener_repositorio_transacciones)],
+) -> RespuestaJSONDecimal:
+    try:
+        detalle = await repositorio.obtener_detalle(folio_operacion)
+    except Exception:
+        logger.exception("No se pudo consultar el detalle de %s", folio_operacion)
+        return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
+    if detalle is None:
+        return RespuestaJSONDecimal(TRANSACCION_NO_ENCONTRADA.model_dump(), status_code=404)
+    return RespuestaJSONDecimal(DetalleTransaccion.desde_detalle(*detalle).model_dump())

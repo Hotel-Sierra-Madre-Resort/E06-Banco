@@ -2,13 +2,14 @@ from datetime import datetime
 from decimal import Decimal
 
 import pytest
+import simplejson
 from sqlalchemy import insert
 
 from app.configuracion import Configuracion
 from app.main import crear_app
 from app.modelos import Base
 from tests.integracion.contrato import cliente_que_valida_el_contrato
-from tests.integracion.datos import URL
+from tests.integracion.datos import HOTEL, MARIANA, URL, enviar, solicitud
 
 TABLA_TRANSACCION = Base.metadata.tables["transaccion"]
 
@@ -214,6 +215,108 @@ async def test_listado_con_bd_caida_responde_503():
     try:
         async with cliente_que_valida_el_contrato(app) as cliente_local:
             respuesta = await cliente_local.get(URL)
+    finally:
+        await app.state.motor.dispose()
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
+
+
+# --- Detalle por folio_operacion ---
+
+
+async def test_detalle_transferencia_aprobada_incluye_titular_y_movimientos_ordenados(
+    cliente, cuentas_del_pr8
+):
+    creada = (await enviar(cliente, solicitud())).json()
+
+    respuesta = await cliente.get(f"{URL}/{creada['folio_operacion']}")
+
+    assert respuesta.status_code == 200
+    datos_decimal = simplejson.loads(respuesta.text, parse_float=Decimal)
+    assert datos_decimal["titular_origen"] == "Mariana Salcido Ruiz"
+    assert datos_decimal["motivo_rechazo"] is None
+    assert datos_decimal["fecha_hora_solicitud"] == "2026-11-15T09:04:12-07:00"
+    assert datos_decimal["importe"] == Decimal("16650.00")
+    assert [m["tipo_movimiento"] for m in datos_decimal["movimientos"]] == ["RETIRO", "DEPOSITO"]
+    assert datos_decimal["movimientos"][0] == {
+        "tipo_movimiento": "RETIRO",
+        "numero_cuenta": MARIANA,
+        "importe": Decimal("16650.00"),
+        "saldo_resultante": Decimal("3350.00"),
+    }
+    assert datos_decimal["movimientos"][1] == {
+        "tipo_movimiento": "DEPOSITO",
+        "numero_cuenta": HOTEL,
+        "importe": Decimal("16650.00"),
+        "saldo_resultante": Decimal("16650.00"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("cambios", "tipo_movimiento_esperado"),
+    [
+        ({"cuenta_destino": MARIANA, "importe": Decimal("500.00")}, "DEPOSITO"),
+        ({"cuenta_destino": None, "importe": Decimal("500.00")}, "RETIRO"),
+    ],
+)
+async def test_detalle_deposito_y_retiro_aprobados(
+    cliente, cuentas_del_pr8, cambios, tipo_movimiento_esperado
+):
+    creada = (await enviar(cliente, solicitud(**cambios))).json()
+
+    respuesta = await cliente.get(f"{URL}/{creada['folio_operacion']}")
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert len(cuerpo["movimientos"]) == 1
+    assert cuerpo["movimientos"][0]["tipo_movimiento"] == tipo_movimiento_esperado
+
+
+async def test_detalle_r01_cuenta_inexistente_tiene_titular_nulo_y_motivo(cliente, cuentas_del_pr8):
+    creada = (await enviar(cliente, solicitud(cuenta_origen="9999999999"))).json()
+
+    respuesta = await cliente.get(f"{URL}/{creada['folio_operacion']}")
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["codigo_rechazo"] == "R01"
+    assert cuerpo["titular_origen"] is None
+    assert cuerpo["motivo_rechazo"]
+    assert cuerpo["movimientos"] == []
+
+
+async def test_detalle_r04_con_cuenta_existente_muestra_titular_registrado_y_motivo(
+    cliente, cuentas_del_pr8
+):
+    creada = (await enviar(cliente, solicitud(titular_origen="Otro Titular"))).json()
+
+    respuesta = await cliente.get(f"{URL}/{creada['folio_operacion']}")
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["codigo_rechazo"] == "R04"
+    assert cuerpo["titular_origen"] == "Mariana Salcido Ruiz"
+    assert cuerpo["motivo_rechazo"]
+    assert cuerpo["movimientos"] == []
+
+
+@pytest.mark.parametrize("folio", ["OP-2026-999999", "folio-demasiado-largo-para-char14"])
+async def test_detalle_folio_inexistente_responde_404(cliente, folio):
+    respuesta = await cliente.get(f"{URL}/{folio}")
+
+    assert respuesta.status_code == 404
+    assert respuesta.json()["error"] == "TRANSACCION_NO_ENCONTRADA"
+
+
+async def test_detalle_con_bd_caida_responde_503():
+    sin_bd = Configuracion(
+        _env_file=None, url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas"
+    )
+    app = crear_app(sin_bd)
+    try:
+        async with cliente_que_valida_el_contrato(app) as cliente_local:
+            respuesta = await cliente_local.get(f"{URL}/OP-2026-000001")
     finally:
         await app.state.motor.dispose()
 

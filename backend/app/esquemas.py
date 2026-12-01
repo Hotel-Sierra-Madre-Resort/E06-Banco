@@ -12,9 +12,10 @@ from app.dominio import (
     CodigoRechazo,
     Estatus,
     SistemaSolicitante,
+    TipoMovimiento,
     TipoOperacion,
 )
-from app.modelos import Transaccion
+from app.modelos import Movimiento, Transaccion
 from app.servicios.reglas import PATRON_CUENTA, PATRON_FOLIO
 
 NumeroCuenta = Annotated[
@@ -143,6 +144,56 @@ class ListadoTransacciones(BaseModel):
     limite: int
     desplazamiento: int
     transacciones: list[ResumenTransaccion]
+
+
+class DetalleMovimiento(BaseModel):
+    tipo_movimiento: TipoMovimiento
+    numero_cuenta: NumeroCuenta
+    importe: ImporteJSON
+    saldo_resultante: ImporteJSON
+
+    @classmethod
+    def desde_movimiento(cls, movimiento: Movimiento) -> DetalleMovimiento:
+        return cls(
+            tipo_movimiento=movimiento.tipo_movimiento,
+            numero_cuenta=movimiento.numero_cuenta,
+            importe=movimiento.importe,
+            saldo_resultante=movimiento.saldo_resultante,
+        )
+
+
+class DetalleTransaccion(ResumenTransaccion):
+    titular_origen: str | None
+    motivo_rechazo: str | None
+    fecha_hora_solicitud: FechaHora | None
+    movimientos: list[DetalleMovimiento]
+
+    @field_serializer("fecha_hora_solicitud")
+    def solicitud_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
+        return fecha_hora.isoformat() if fecha_hora is not None else None
+
+    @classmethod
+    def desde_detalle(
+        cls,
+        transaccion: Transaccion,
+        titular_origen: str | None,
+        motivo_rechazo: str | None,
+        movimientos: list[Movimiento],
+    ) -> DetalleTransaccion:
+        solicitud = (
+            transaccion.fecha_hora_solicitud.replace(tzinfo=ZONA_HORARIA)
+            if transaccion.fecha_hora_solicitud is not None
+            else None
+        )
+        return cls(
+            **campos_comprobante(transaccion),
+            sistema_solicitante=transaccion.sistema_solicitante,
+            concepto=transaccion.concepto,
+            titular_origen=titular_origen,
+            motivo_rechazo=motivo_rechazo,
+            fecha_hora_solicitud=solicitud,
+            movimientos=[DetalleMovimiento.desde_movimiento(m) for m in movimientos],
+        )
 
 
 class Error(BaseModel):

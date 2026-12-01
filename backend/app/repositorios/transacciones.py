@@ -1,18 +1,19 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Select, func, or_, select, text
+from sqlalchemy import ColumnElement, Select, case, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import (
     Estatus,
     SistemaSolicitante,
+    TipoMovimiento,
     TipoOperacion,
     formatear_folio_operacion,
     secuencia_de_folios,
 )
-from app.modelos import Movimiento, Transaccion
+from app.modelos import CatalogoRechazo, Cliente, Cuenta, Movimiento, Transaccion
 
 
 class FolioSolicitudRepetido(Exception):
@@ -110,3 +111,36 @@ class RepositorioTransacciones:
             )
         ).all()
         return list(filas), int(total or 0)
+
+    async def obtener_detalle(
+        self, folio_operacion: str
+    ) -> tuple[Transaccion, str | None, str | None, list[Movimiento]] | None:
+        if len(folio_operacion) > 14:
+            return None
+        fila = (
+            await self.sesion.execute(
+                select(Transaccion, Cliente.nombre, CatalogoRechazo.motivo)
+                .outerjoin(Cuenta, Cuenta.numero_cuenta == Transaccion.cuenta_origen)
+                .outerjoin(Cliente, Cliente.id_cliente == Cuenta.id_cliente)
+                .outerjoin(
+                    CatalogoRechazo,
+                    CatalogoRechazo.codigo == Transaccion.codigo_rechazo,
+                )
+                .where(Transaccion.folio_operacion == folio_operacion)
+            )
+        ).one_or_none()
+        if fila is None:
+            return None
+        transaccion, titular_origen, motivo_rechazo = fila
+        movimientos = list(
+            (
+                await self.sesion.scalars(
+                    select(Movimiento)
+                    .where(Movimiento.folio_operacion == folio_operacion)
+                    .order_by(
+                        case((Movimiento.tipo_movimiento == TipoMovimiento.RETIRO, 0), else_=1)
+                    )
+                )
+            ).all()
+        )
+        return transaccion, titular_origen, motivo_rechazo, movimientos
