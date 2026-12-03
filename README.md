@@ -6,7 +6,7 @@ Los demás sistemas del hotel (RES, VST, VGS, SRE, SPA, GEE, GJA y CIO) le enví
 
 ## Cómo funciona
 
-El servicio expone un endpoint de negocio para transacciones y dos rutas de consulta para la bitácora:
+El servicio expone un endpoint de negocio para transacciones, dos rutas de consulta para la bitácora y una de salud:
 
 - `POST /api/transacciones`: el cuerpo es la solicitud de transferencia, **SolTransf (8)**, y la respuesta es el comprobante, **EdoTransf (9)**.
   - El tipo de operación sale de `cuenta_destino`:
@@ -14,8 +14,11 @@ El servicio expone un endpoint de negocio para transacciones y dos rutas de cons
     - si es igual, es DEPOSITO;
     - si viene vacía, nula o no viene, es RETIRO.
   - Si llega de nuevo un `folio_solicitud` que ya se procesó, se devuelve el comprobante original y no se vuelve a procesar.
-- `GET /api/transacciones`: consulta paginada y filtrada (`q`, `estatus`, `tipo_operacion`, `sistema_solicitante`, `limite`, `desplazamiento`) para la bitácora de transacciones (**IG 6.1**).
+- `GET /api/transacciones`: consulta paginada y filtrada (`q`, `estatus`, `codigo_rechazo`, `tipo_operacion`, `sistema_solicitante`, `desde`, `hasta`, `limite`, `desplazamiento`) para la bitácora de transacciones (**IG 6.1**). `desde` y `hasta` son fechas `AAAA-MM-DD` e incluyen el día completo; si `desde` es posterior a `hasta`, responde 422.
 - `GET /api/transacciones/{folio_operacion}`: detalle completo con `titular_origen`, `motivo_rechazo`, `fecha_hora_solicitud` y los movimientos generados.
+- `GET /api/salud`: responde 200 si la base de datos contesta y 503 si no.
+
+Las tres consultas responden con `Cache-Control: no-store`.
 
 En `POST /api/transacciones`, toda solicitud que se pueda leer como JSON responde **200**, ya sea aprobada o rechazada. Si se rechaza, el comprobante trae uno de estos códigos:
 
