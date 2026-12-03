@@ -312,17 +312,9 @@ describe("usarSalud", () => {
   it("cambia de verificando a en_linea y a degradado según /api/salud", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(respuestaJson({ estatus: "ok", base_de_datos: "ok" }))
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ estatus: "ok", base_de_datos: "ok" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "Caída" }), {
-          status: 503,
-          headers: { "Content-Type": "application/json" },
-        }),
+        respuestaJson({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "Caída" }, 503),
       );
 
     const { api } = montarSalud();

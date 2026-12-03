@@ -22,9 +22,9 @@ function sanitizarYEscaparCelda(valor: string | number | null | undefined): stri
   if (valor === null || valor === undefined) return "";
   if (typeof valor === "number") return valor.toFixed(2);
 
-  // Sin tabuladores, al pegar en una hoja de cálculo la celda no se parte en columnas;
-  // con ';' entre comillas, tampoco al abrir el archivo en regiones que usan ';' como separador.
-  // Al pegar, cada línea de una celda multilínea puede caer en su propia fila: se neutraliza también.
+  // Al pegar en una hoja de cálculo, un tabulador parte la celda en columnas y cada línea de una
+  // celda multilínea puede caer en su propia fila. El ';' va entre comillas para las regiones que
+  // lo usan como separador al abrir el archivo.
   let texto = String(valor).replace(/\t/g, " ").replace(FORMULA_TRAS_SALTO_RE, "$1'");
   if (PREFIJO_FORMULA_RE.test(texto)) {
     texto = `'${texto}`;

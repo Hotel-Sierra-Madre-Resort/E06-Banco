@@ -154,8 +154,10 @@ describe("utilidades CSV", () => {
   it("retira el enlace temporal aunque el clic de descarga falle", () => {
     vi.useFakeTimers();
     const revocar = vi.fn();
-    Object.defineProperty(URL, "createObjectURL", { value: () => "blob:prueba", configurable: true });
-    Object.defineProperty(URL, "revokeObjectURL", { value: revocar, configurable: true });
+    Object.defineProperties(URL, {
+      createObjectURL: { value: () => "blob:prueba", configurable: true },
+      revokeObjectURL: { value: revocar, configurable: true },
+    });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
       throw new Error("bloqueado");
     });

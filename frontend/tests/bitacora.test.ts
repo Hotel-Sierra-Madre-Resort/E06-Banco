@@ -54,6 +54,14 @@ function listadoDeUno(transaccion: ResumenTransaccion = crearTransaccion()): Lis
   return { total: 1, limite: 100, desplazamiento: 0, transacciones: [transaccion] };
 }
 
+function simularApi(listado: ListadoTransacciones = listadoDeUno()) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+    String(url) === "/api/salud"
+      ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+      : respuestaJson(listado),
+  );
+}
+
 function llamadasSalud(fetchMock: { mock: { calls: unknown[][] } }): number {
   return fetchMock.mock.calls.filter((call) => String(call[0]) === "/api/salud").length;
 }
@@ -603,11 +611,7 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   it("al apagar Auto 15s deja de consultar", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/salud"
-        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-        : respuestaJson(listadoDeUno()),
-    );
+    const fetchMock = simularApi();
 
     const { wrapper } = await montarConRuta();
     await flushPromises();
@@ -685,11 +689,7 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   it("agrupa en una sola petición lo que se escribe dentro del debounce", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/salud"
-        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-        : respuestaJson(listadoDeUno()),
-    );
+    const fetchMock = simularApi();
 
     const { wrapper } = await montarConRuta();
     await flushPromises();
@@ -709,11 +709,7 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   it("al invertir el rango de fechas limpia el extremo opuesto", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/salud"
-        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-        : respuestaJson(listadoDeUno()),
-    );
+    const fetchMock = simularApi();
 
     const { wrapper, router } = await montarConRuta("/?desde=2026-11-10&hasta=2026-11-20");
     await flushPromises();
@@ -760,11 +756,7 @@ describe("BitacoraVista (IG 6.1)", () => {
   it("el PDF resume los filtros de la última carga, no lo que se escribe sin aplicar", async () => {
     vi.mocked(exportarBitacoraPdf).mockClear();
     vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/salud"
-        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-        : respuestaJson(listadoDeUno()),
-    );
+    simularApi();
 
     const { wrapper } = await montarConRuta();
     await flushPromises();
@@ -783,11 +775,7 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   it("avisa cuando falla copiar, descargar o exportar", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/salud"
-        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-        : respuestaJson(listadoDeUno()),
-    );
+    simularApi();
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: vi.fn().mockRejectedValue(new Error("denegado")) },
       configurable: true,
@@ -864,11 +852,7 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   it("Anterior regresa una página y quita el parámetro al llegar a la primera", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/salud"
-        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-        : respuestaJson({ ...listadoDeUno(), total: 120, limite: 25 }),
-    );
+    const fetchMock = simularApi({ ...listadoDeUno(), total: 120, limite: 25 });
 
     const { wrapper, router } = await montarConRuta("/?limite=25&pagina=3");
     await flushPromises();
@@ -886,20 +870,16 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   it("marca solo la fila copiada, lo anuncia y retira el aviso a los 1.5 s", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/salud"
-        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-        : respuestaJson({
-            total: 2,
-            limite: 100,
-            desplazamiento: 0,
-            transacciones: [
-              crearTransaccion(),
-              crearTransaccion({ folio_operacion: "OP-2026-000102" }),
-            ],
-          }),
-    );
-    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("x"));
+    simularApi({
+      total: 2,
+      limite: 100,
+      desplazamiento: 0,
+      transacciones: [crearTransaccion(), crearTransaccion({ folio_operacion: "OP-2026-000102" })],
+    });
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("x"));
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 
     const { wrapper } = await montarConRuta();
