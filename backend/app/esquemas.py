@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import simplejson
 from fastapi.responses import JSONResponse
@@ -199,6 +199,11 @@ class DetalleTransaccion(ResumenTransaccion):
             fecha_hora_solicitud=solicitud,
             movimientos=[DetalleMovimiento.desde_movimiento(m) for m in movimientos],
         )
+
+
+class EstadoSalud(BaseModel):
+    estatus: Literal["ok"]
+    base_de_datos: Literal["ok"]
 
 
 class Error(BaseModel):

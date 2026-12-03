@@ -3,7 +3,12 @@ from decimal import Decimal
 
 import simplejson
 
-from app.esquemas import ListadoTransacciones, RespuestaJSONDecimal, ResumenTransaccion
+from app.esquemas import (
+    EstadoSalud,
+    ListadoTransacciones,
+    RespuestaJSONDecimal,
+    ResumenTransaccion,
+)
 from app.modelos import Transaccion
 from app.repositorios.transacciones import escapar_like
 
@@ -39,3 +44,8 @@ def test_resumen_transaccion_serializa_fecha_hermosillo_e_importe_decimal():
     assert cuerpo["transacciones"][0]["fecha_hora"] == "2026-11-15T09:04:12-07:00"
     assert cuerpo["transacciones"][0]["importe"] == Decimal("16650.00")
     assert cuerpo["transacciones"][0]["concepto"] == "Anticipo"
+
+
+def test_estado_salud_serializa_campos_esperados():
+    estado = EstadoSalud(estatus="ok", base_de_datos="ok")
+    assert estado.model_dump() == {"estatus": "ok", "base_de_datos": "ok"}
