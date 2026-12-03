@@ -21,6 +21,7 @@ const { estadoSalud, verificarSalud } = usarSalud();
 
 const {
   filtros,
+  filtrosAplicados,
   limite,
   desplazamiento,
   folioUrl,
@@ -49,7 +50,7 @@ const {
   irPaginaSiguiente,
   seleccionarFolioUrl,
   alternarAutoRefresco,
-} = usarTransacciones();
+} = usarTransacciones({ alAutoRefrescar: () => void verificarSalud() });
 
 const { copiado: csvCopiado, copiar: copiarCsv } = usarPortapapeles(2000);
 const errorExportacion = ref<string | null>(null);
@@ -93,7 +94,7 @@ async function manejarExportarPdf(): Promise<void> {
   errorExportacion.value = null;
   try {
     const { exportarBitacoraPdf } = await import("@/lib/pdf");
-    exportarBitacoraPdf(transacciones.value, filtros);
+    exportarBitacoraPdf(transacciones.value, filtrosAplicados.value);
   } catch {
     errorExportacion.value = "No se pudo generar el PDF del listado.";
   }
@@ -129,12 +130,14 @@ async function manejarCerrarModal(): Promise<void> {
 
         <div
           data-testid="estado-salud"
+          role="status"
           class="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground"
         >
           <span
             :class="['h-2 w-2 rounded-full', indicadorSalud.clasePunto]"
             aria-hidden="true"
           />
+          <span class="sr-only">Estado del servicio:</span>
           <span>{{ indicadorSalud.etiqueta }}</span>
         </div>
       </div>
@@ -237,6 +240,10 @@ async function manejarCerrarModal(): Promise<void> {
         </div>
       </template>
     </FiltrosBitacora>
+
+    <p class="sr-only" role="status">
+      {{ csvCopiado ? "CSV copiado al portapapeles" : "" }}
+    </p>
 
     <p
       v-if="errorExportacion"

@@ -1,6 +1,7 @@
 import { onMounted, onScopeDispose, ref } from "vue";
 
 import { consultarSalud } from "@/api/salud";
+import { ErrorServicio } from "@/api/transacciones";
 
 export type EstadoSaludServicio = "verificando" | "en_linea" | "degradado";
 
@@ -15,7 +16,6 @@ export function usarSalud() {
 
     const controlador = new AbortController();
     controladorActivo = controlador;
-    estadoSalud.value = "verificando";
 
     try {
       await consultarSalud(controlador.signal);
@@ -26,6 +26,8 @@ export function usarSalud() {
         return;
       }
       if (controladorActivo !== controlador) return;
+      // Un 429 viene del límite de tasa: el servicio responde, así que se conserva el último estado.
+      if (causa instanceof ErrorServicio && causa.estadoHttp === 429) return;
       estadoSalud.value = "degradado";
     }
   }

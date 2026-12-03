@@ -15,17 +15,20 @@ const ENCABEZADOS_CSV = [
   "Concepto",
 ];
 
-const PREFIJO_FORMULA_RE = /^(?:[=+\-@\t\r\n]|[\s\u00A0]+[=+\-@])/;
+const PREFIJO_FORMULA_RE = /^(?:[\r\n]|[\s\u00A0]*[=+\-@])/;
 
 function sanitizarYEscaparCelda(valor: string | number | null | undefined): string {
   if (valor === null || valor === undefined) return "";
+  if (typeof valor === "number") return valor.toFixed(2);
 
-  let texto = typeof valor === "number" ? valor.toFixed(2) : String(valor);
+  // Sin tabuladores, al pegar en una hoja de cálculo la celda no se parte en columnas;
+  // con ';' entre comillas, tampoco al abrir el archivo en regiones que usan ';' como separador.
+  let texto = String(valor).replace(/\t/g, " ");
   if (PREFIJO_FORMULA_RE.test(texto)) {
     texto = `'${texto}`;
   }
 
-  if (/[",\r\n]/.test(texto)) {
+  if (/[",;\r\n]/.test(texto)) {
     return `"${texto.replace(/"/g, '""')}"`;
   }
 
@@ -72,9 +75,12 @@ export const descargadorCsv = {
     enlace.download = nombreArchivo;
     enlace.style.display = "none";
     document.body.appendChild(enlace);
-    enlace.click();
-    document.body.removeChild(enlace);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      enlace.click();
+    } finally {
+      document.body.removeChild(enlace);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   },
 };
 

@@ -62,8 +62,10 @@ function enteroEstricto(valor: string): number | null {
   return Number.isSafeInteger(numero) ? numero : null;
 }
 
+const FECHA_MINIMA = "0001-01-01";
+
 export function fechaIsoValida(valor: string): string {
-  if (!FECHA_ISO_RE.test(valor)) return "";
+  if (!FECHA_ISO_RE.test(valor) || valor < FECHA_MINIMA) return "";
   const marca = Date.parse(`${valor}T00:00:00Z`);
   if (Number.isNaN(marca)) return "";
   return new Date(marca).toISOString().startsWith(valor) ? valor : "";

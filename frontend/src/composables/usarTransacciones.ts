@@ -11,8 +11,6 @@ import {
   type TipoOperacion,
 } from "@/api/transacciones";
 import {
-  LIMITE_POR_PAGINA,
-  TAMANOS_PAGINA,
   claveConsultaListado,
   construirQueryDesdeEstado,
   crearFiltrosVacios,
@@ -24,25 +22,20 @@ import {
   type TamanoPagina,
 } from "@/lib/queryBitacora";
 
-export {
-  LIMITE_POR_PAGINA,
-  TAMANOS_PAGINA,
-  construirQueryDesdeEstado,
-  leerEstadoDesdeQuery,
-  type EstadoBitacoraUrl,
-  type EstadoFiltrosBitacora,
-  type TamanoPagina,
-};
-
 export const INTERVALO_AUTO_REFRESCO_MS = 15_000;
 const DEBOUNCE_BUSQUEDA_MS = 300;
 
-export function usarTransacciones() {
-  const route = useRoute() as ReturnType<typeof useRoute> | undefined;
-  const router = useRouter() as ReturnType<typeof useRouter> | undefined;
-  const estadoInicial = leerEstadoDesdeQuery(route?.query ?? {});
+export interface OpcionesTransacciones {
+  alAutoRefrescar?: () => void;
+}
+
+export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
+  const route = useRoute();
+  const router = useRouter();
+  const estadoInicial = leerEstadoDesdeQuery(route.query);
 
   const filtros = reactive<EstadoFiltrosBitacora>({ ...estadoInicial.filtros });
+  const filtrosAplicados = ref<EstadoFiltrosBitacora>({ ...estadoInicial.filtros });
   const limite = ref<TamanoPagina>(estadoInicial.limite);
   const desplazamiento = ref(estadoInicial.desplazamiento);
   const folioUrl = ref<string | null>(estadoInicial.folio);
@@ -77,7 +70,6 @@ export function usarTransacciones() {
   }
 
   function sincronizarUrl(): void {
-    if (!router || !route) return;
     const nuevaQuery = construirQueryDesdeEstado(estadoActual());
     if (serializarQueryCanonica(nuevaQuery) === serializarQueryCanonica(route.query)) {
       return;
@@ -108,11 +100,12 @@ export function usarTransacciones() {
     controladorActivo = controlador;
     cargando.value = true;
     error.value = null;
+    const filtrosConsulta = { ...filtros };
 
     try {
       const resultado = await listarTransacciones(
         {
-          ...filtros,
+          ...filtrosConsulta,
           limite: limite.value,
           desplazamiento: desplazamiento.value,
         },
@@ -120,6 +113,17 @@ export function usarTransacciones() {
       );
 
       if (controladorActivo !== controlador) return;
+      const desplazamientoUltimaPagina =
+        Math.max(0, Math.ceil(resultado.total / limite.value) - 1) * limite.value;
+      const paginaFueraDeRango =
+        resultado.transacciones.length === 0 && desplazamiento.value > desplazamientoUltimaPagina;
+      if (paginaFueraDeRango) {
+        desplazamiento.value = desplazamientoUltimaPagina;
+        sincronizarUrl();
+        void cargar();
+        return;
+      }
+      filtrosAplicados.value = filtrosConsulta;
       transacciones.value = resultado.transacciones;
       total.value = resultado.total;
       ultimaActualizacion.value = new Date();
@@ -244,34 +248,33 @@ export function usarTransacciones() {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") {
         return;
       }
-      if (cargando.value) return;
+      if (cargando.value || temporizadorBusqueda !== null) return;
       void cargar();
+      opciones.alAutoRefrescar?.();
     }, INTERVALO_AUTO_REFRESCO_MS);
   }
 
-  if (route) {
-    watch(
-      () => route.query,
-      (nuevaQuery) => {
-        if (
-          serializarQueryCanonica(nuevaQuery) ===
-          serializarQueryCanonica(construirQueryDesdeEstado(estadoActual()))
-        ) {
-          return;
-        }
-        cancelarTemporizador();
-        const claveAnterior = claveConsultaListado(estadoActual());
-        const siguiente = leerEstadoDesdeQuery(nuevaQuery);
-        Object.assign(filtros, siguiente.filtros);
-        limite.value = siguiente.limite;
-        desplazamiento.value = siguiente.desplazamiento;
-        folioUrl.value = siguiente.folio;
-        if (claveConsultaListado(siguiente) !== claveAnterior) {
-          void cargar();
-        }
-      },
-    );
-  }
+  watch(
+    () => route.query,
+    (nuevaQuery) => {
+      if (
+        serializarQueryCanonica(nuevaQuery) ===
+        serializarQueryCanonica(construirQueryDesdeEstado(estadoActual()))
+      ) {
+        return;
+      }
+      cancelarTemporizador();
+      const claveAnterior = claveConsultaListado(estadoActual());
+      const siguiente = leerEstadoDesdeQuery(nuevaQuery);
+      Object.assign(filtros, siguiente.filtros);
+      limite.value = siguiente.limite;
+      desplazamiento.value = siguiente.desplazamiento;
+      folioUrl.value = siguiente.folio;
+      if (claveConsultaListado(siguiente) !== claveAnterior) {
+        void cargar();
+      }
+    },
+  );
 
   onMounted(() => {
     void cargar();
@@ -288,6 +291,7 @@ export function usarTransacciones() {
 
   return {
     filtros,
+    filtrosAplicados,
     limite,
     desplazamiento,
     folioUrl,

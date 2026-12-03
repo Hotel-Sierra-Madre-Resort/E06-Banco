@@ -10,9 +10,11 @@ import {
   SearchX,
 } from "lucide-vue-next";
 
+import { computed } from "vue";
+
 import type { ResumenTransaccion } from "@/api/transacciones";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { TAMANOS_PAGINA, type TamanoPagina } from "@/composables/usarTransacciones";
+import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryBitacora";
 import {
   etiquetaEstatus,
   etiquetaTipoOperacion,
@@ -43,11 +45,24 @@ const emit = defineEmits<{
   actualizarLimite: [limite: TamanoPagina];
 }>();
 
-const { copiado: folioCopiado, copiar: copiarFolio } = usarPortapapeles(1500);
+const {
+  copiado: folioCopiado,
+  fallido: folioFallido,
+  copiar: copiarFolio,
+} = usarPortapapeles(1500);
+
+const avisoCopia = computed(() => {
+  if (folioCopiado.value) return `Folio ${folioCopiado.value} copiado`;
+  if (folioFallido.value) return `No se pudo copiar el folio ${folioFallido.value}`;
+  return "";
+});
 </script>
 
 <template>
   <div class="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+    <p class="sr-only" role="status" data-testid="aviso-copia-folio">
+      {{ avisoCopia }}
+    </p>
     <div
       v-if="error"
       role="alert"
@@ -150,6 +165,11 @@ const { copiado: folioCopiado, copiar: copiarFolio } = usarPortapapeles(1500);
                   <Check
                     v-if="folioCopiado === item.folio_operacion"
                     class="h-3.5 w-3.5 text-success"
+                    aria-hidden="true"
+                  />
+                  <AlertCircle
+                    v-else-if="folioFallido === item.folio_operacion"
+                    class="h-3.5 w-3.5 text-destructive"
                     aria-hidden="true"
                   />
                   <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />

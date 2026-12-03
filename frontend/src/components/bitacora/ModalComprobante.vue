@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AlertCircle, Check, Copy, FileDown, X } from "lucide-vue-next";
-import { nextTick, onScopeDispose, ref, watch } from "vue";
+import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
 
 import {
   ErrorServicio,
@@ -33,9 +33,20 @@ const error = ref<string | null>(null);
 const errorPdf = ref<string | null>(null);
 const {
   copiado: folioCopiado,
+  fallido: folioFallido,
   copiar: copiarTextoFolio,
   reiniciar: reiniciarCopiaFolio,
 } = usarPortapapeles(1500);
+const etiquetaCopiaFolio = computed(() => {
+  if (folioCopiado.value) return "Copiado";
+  if (folioFallido.value) return "No se pudo copiar";
+  return "Copiar folio";
+});
+const avisoCopiaFolio = computed(() => {
+  if (folioCopiado.value) return "Folio copiado";
+  if (folioFallido.value) return "No se pudo copiar el folio";
+  return "";
+});
 const pestanaActiva = ref<PestanaFormato>("FR06-04");
 const botonCerrarRef = ref<HTMLButtonElement | null>(null);
 const dialogoRef = ref<HTMLElement | null>(null);
@@ -200,6 +211,7 @@ onScopeDispose(() => {
         <div>
           <div class="flex flex-wrap items-center gap-2">
             <p class="font-mono text-xs text-muted-foreground">{{ folioOperacion }}</p>
+            <span class="sr-only" role="status">{{ avisoCopiaFolio }}</span>
             <button
               type="button"
               data-testid="boton-copiar-folio-modal"
@@ -207,8 +219,13 @@ onScopeDispose(() => {
               @click="manejarCopiarFolio"
             >
               <Check v-if="folioCopiado" class="h-3 w-3 text-success" aria-hidden="true" />
+              <AlertCircle
+                v-else-if="folioFallido"
+                class="h-3 w-3 text-destructive"
+                aria-hidden="true"
+              />
               <Copy v-else class="h-3 w-3" aria-hidden="true" />
-              <span>{{ folioCopiado ? "Copiado" : "Copiar folio" }}</span>
+              <span>{{ etiquetaCopiaFolio }}</span>
             </button>
           </div>
           <h2 id="titulo-modal-comprobante" class="text-base font-semibold text-foreground">

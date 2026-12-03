@@ -7,7 +7,7 @@ import type {
   SistemaSolicitante,
   TipoOperacion,
 } from "@/api/transacciones";
-import type { EstadoFiltrosBitacora } from "@/composables/usarTransacciones";
+import type { EstadoFiltrosBitacora } from "@/lib/queryBitacora";
 import { CODIGOS_RECHAZO, SISTEMAS_SOLICITANTES } from "@/lib/formato";
 
 defineProps<{
