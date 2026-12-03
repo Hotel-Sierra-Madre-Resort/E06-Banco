@@ -1,8 +1,11 @@
 from datetime import date, datetime
 from decimal import Decimal
 
+import pytest
 import simplejson
+from fastapi.exceptions import RequestValidationError
 
+from app.api.transacciones import RangoFechas, validar_rango_fechas
 from app.dominio import CodigoRechazo
 from app.esquemas import (
     EstadoSalud,
@@ -69,8 +72,21 @@ def test_condiciones_filtro_incluye_codigo_rechazo_y_rango_de_fechas():
 
 
 def test_condiciones_filtro_acepta_date_max_sin_desbordar():
-    condiciones = condiciones_filtro(FiltrosTransacciones(hasta=date.max))
+    assert condiciones_filtro(FiltrosTransacciones(hasta=date.max)) == []
 
-    assert len(condiciones) == 1
-    sql = str(condiciones[0].compile(compile_kwargs={"literal_binds": True}))
-    assert "transaccion.fecha_hora <= '9999-12-31 23:59:59.999999'" in sql
+
+def test_validar_rango_fechas_admite_rangos_abiertos_y_de_un_dia():
+    dia = date(2026, 11, 20)
+
+    assert validar_rango_fechas(None, None) == RangoFechas(None, None)
+    assert validar_rango_fechas(dia, None) == RangoFechas(dia, None)
+    assert validar_rango_fechas(None, dia) == RangoFechas(None, dia)
+    assert validar_rango_fechas(dia, dia) == RangoFechas(dia, dia)
+
+
+def test_validar_rango_fechas_rechaza_desde_posterior_a_hasta():
+    with pytest.raises(RequestValidationError) as error:
+        validar_rango_fechas(date(2026, 11, 21), date(2026, 11, 20))
+
+    [detalle] = error.value.errors()
+    assert detalle["loc"] == ("query", "desde")

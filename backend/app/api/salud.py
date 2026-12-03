@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.cabeceras import SIN_CACHE
 from app.bd import obtener_sesion
-from app.esquemas import SERVICIO_NO_DISPONIBLE, SIN_CACHE, Error, EstadoSalud
+from app.esquemas import SERVICIO_NO_DISPONIBLE, Error, EstadoSalud
 from app.repositorios.salud import verificar_conexion
 
 router = APIRouter(prefix="/api/salud", tags=["Sistema"])
@@ -31,8 +32,9 @@ async def consultar_salud(
 ) -> JSONResponse:
     try:
         await verificar_conexion(sesion)
-    except Exception:
-        logger.exception("Fallo en verificación de salud contra la base de datos")
+    except Exception as error:
+        # Sin traceback: con la base caída, cada pestaña en auto-refresco lo repetiría cada 15 s.
+        logger.warning("Fallo en verificación de salud contra la base de datos: %r", error)
         return JSONResponse(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503, headers=SIN_CACHE)
     return JSONResponse(
         EstadoSalud(estatus="ok", base_de_datos="ok").model_dump(), headers=SIN_CACHE

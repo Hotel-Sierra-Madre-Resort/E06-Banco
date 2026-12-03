@@ -9,12 +9,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.cabeceras import SIN_CACHE
 from app.bd import obtener_sesion
 from app.dominio import CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
 from app.esquemas import (
     CUERPO_SOLTRANSF,
     SERVICIO_NO_DISPONIBLE,
-    SIN_CACHE,
     DetalleTransaccion,
     EdoTransf,
     Error,
