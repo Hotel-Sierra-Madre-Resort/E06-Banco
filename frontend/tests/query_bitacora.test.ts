@@ -9,6 +9,7 @@ import {
   construirQueryDesdeEstado,
   leerEstadoDesdeQuery,
 } from "@/composables/usarTransacciones";
+import { serializarQueryCanonica } from "@/lib/queryBitacora";
 
 describe("helpers de query URL para bitácora", () => {
   it("expone los tamaños de página y el intervalo de auto-refresco esperados", () => {
@@ -71,6 +72,25 @@ describe("helpers de query URL para bitácora", () => {
       desplazamiento: 0,
       folio: null,
     });
+
+    const sufijosYLimite = leerEstadoDesdeQuery({
+      limite: "25abc",
+      pagina: "2xyz",
+    });
+    expect(sufijosYLimite.limite).toBe(100);
+    expect(sufijosYLimite.desplazamiento).toBe(0);
+
+    const fueraDeRango = leerEstadoDesdeQuery({
+      limite: "100",
+      pagina: "999999",
+    });
+    expect(fueraDeRango.desplazamiento).toBe(0);
+  });
+
+  it("serializa query canónica sin colisiones de delimitadores & o =", () => {
+    expect(serializarQueryCanonica({ q: "a&estatus=APROBADA" })).not.toBe(
+      serializarQueryCanonica({ q: "a", estatus: "APROBADA" }),
+    );
   });
 
   it("serializa solo filtros activos y valores no predeterminados", () => {

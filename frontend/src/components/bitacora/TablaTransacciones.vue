@@ -247,9 +247,14 @@ onScopeDispose(() => {
       v-if="total > 0"
       class="flex flex-wrap items-center justify-between gap-2.5 border-t border-border px-4 py-2.5 text-xs text-muted-foreground"
     >
-      <span>
-        Mostrando {{ desplazamiento + 1 }}–{{ Math.min(desplazamiento + limite, total) }} de
-        {{ total }} (página {{ paginaActual }} de {{ totalPaginas }})
+      <span data-testid="resumen-paginacion">
+        <template v-if="transacciones.length === 0">
+          Mostrando 0 de {{ total }} (página {{ paginaActual }} de {{ totalPaginas }})
+        </template>
+        <template v-else>
+          Mostrando {{ desplazamiento + 1 }}–{{ desplazamiento + transacciones.length }} de
+          {{ total }} (página {{ paginaActual }} de {{ totalPaginas }})
+        </template>
       </span>
 
       <div class="flex flex-wrap items-center gap-2">

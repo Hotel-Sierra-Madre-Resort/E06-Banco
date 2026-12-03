@@ -514,4 +514,45 @@ describe("BitacoraVista (IG 6.1)", () => {
       "/api/transacciones?limite=100&desplazamiento=0",
     );
   });
+
+  it("muestra Mostrando 0 cuando la página solicitada excede el total y cancela debounce al navegar", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const texto = String(url);
+      if (texto === "/api/salud") {
+        return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      }
+      if (texto.includes("desplazamiento=400")) {
+        return respuestaJson({
+          total: 10,
+          limite: 100,
+          desplazamiento: 400,
+          transacciones: [],
+        });
+      }
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearTransaccion()],
+      });
+    });
+
+    const { wrapper, router } = await montarConRuta("/?pagina=5");
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="resumen-paginacion"]').text()).toBe(
+      "Mostrando 0 de 10 (página 5 de 1)",
+    );
+
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("Temporal");
+    await router.replace({ query: { estatus: "APROBADA" } });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(350);
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock)).toEqual([
+      "/api/transacciones?limite=100&desplazamiento=400",
+      "/api/transacciones?estatus=APROBADA&limite=100&desplazamiento=0",
+    ]);
+  });
 });

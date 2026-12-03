@@ -170,6 +170,8 @@ async function manejarExportarPdf(): Promise<void> {
 watch(
   () => props.folioOperacion,
   async (nuevoFolio, anteriorFolio) => {
+    folioCopiado.value = false;
+    limpiarTemporizadorCopia();
     if (nuevoFolio) {
       window.addEventListener("keydown", manejarTeclado);
       bloquearScrollBody();

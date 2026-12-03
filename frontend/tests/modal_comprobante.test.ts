@@ -181,6 +181,13 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     expect(router.currentRoute.value.query.folio).toBeUndefined();
     expect(document.activeElement).toBe(botonDetalle.element);
+
+    // Al reabrir antes de 1.5 s, el estado de copia se reinicia
+    await botonDetalle.trigger("click");
+    await flushPromises();
+    expect(wrapper.get('button[data-testid="boton-copiar-folio-modal"]').text()).toContain(
+      "Copiar folio",
+    );
   });
 
   it("muestra alerta de rechazo, estado sin movimientos y guiones en campos nulos de R06", async () => {

@@ -62,7 +62,7 @@ const etiquetaSalud = computed(() => {
 const clasePuntoSalud = computed(() => {
   if (estadoSalud.value === "en_linea") return "bg-success";
   if (estadoSalud.value === "degradado") return "bg-destructive";
-  return "bg-amber-500 animate-pulse";
+  return "bg-muted-foreground animate-pulse";
 });
 
 const textoActualizacion = computed(() =>
