@@ -1,4 +1,5 @@
 import type { ResumenTransaccion } from "@/api/transacciones";
+import { formatearFechaArchivo } from "@/lib/formato";
 
 const ENCABEZADOS_CSV = [
   "Folio de operación",
@@ -60,4 +61,29 @@ export async function copiarAlPortapapeles(texto: string): Promise<void> {
     throw new Error("El navegador no permite copiar al portapapeles en este contexto.");
   }
   await navigator.clipboard.writeText(texto);
+}
+
+export const descargadorCsv = {
+  guardar(contenido: string, nombreArchivo: string): void {
+    const blob = new Blob([contenido], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = nombreArchivo;
+    enlace.style.display = "none";
+    document.body.appendChild(enlace);
+    enlace.click();
+    document.body.removeChild(enlace);
+    URL.revokeObjectURL(url);
+  },
+};
+
+export function descargarCsvTransacciones(
+  transacciones: ResumenTransaccion[],
+  fechaReferencia: Date = new Date(),
+): string {
+  const nombreArchivo = `bitacora_transacciones_${formatearFechaArchivo(fechaReferencia)}.csv`;
+  const contenido = `\uFEFF${generarCsvTransacciones(transacciones)}`;
+  descargadorCsv.guardar(contenido, nombreArchivo);
+  return nombreArchivo;
 }

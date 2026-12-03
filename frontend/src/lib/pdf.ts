@@ -1,7 +1,10 @@
 import { jsPDF } from "jspdf";
 
-import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
-import type { EstadoFiltrosBitacora } from "@/composables/usarTransacciones";
+import type {
+  DetalleTransaccion,
+  FiltrosListado,
+  ResumenTransaccion,
+} from "@/api/transacciones";
 import {
   etiquetaEstatus,
   etiquetaTipoMovimiento,
@@ -77,20 +80,23 @@ const COLUMNAS_BITACORA: readonly ColumnaTablaPdf[] = [
   },
 ];
 
-function resumirFiltrosActivos(filtros: EstadoFiltrosBitacora): string {
+export function resumirFiltrosActivos(filtros: FiltrosListado): string {
   const activos: string[] = [];
-  if (filtros.q.trim()) activos.push(`Búsqueda: "${filtros.q.trim()}"`);
+  if (filtros.q?.trim()) activos.push(`Búsqueda: "${filtros.q.trim()}"`);
   if (filtros.estatus) activos.push(`Estatus: ${etiquetaEstatus(filtros.estatus)}`);
+  if (filtros.codigo_rechazo) activos.push(`Código: ${filtros.codigo_rechazo}`);
   if (filtros.tipo_operacion) {
     activos.push(`Tipo: ${etiquetaTipoOperacion(filtros.tipo_operacion)}`);
   }
   if (filtros.sistema_solicitante) activos.push(`Sistema: ${filtros.sistema_solicitante}`);
+  if (filtros.desde) activos.push(`Desde: ${filtros.desde}`);
+  if (filtros.hasta) activos.push(`Hasta: ${filtros.hasta}`);
   return activos.length > 0 ? activos.join(" · ") : "Sin filtros aplicados";
 }
 
 function dibujarEncabezadoBitacora(
   doc: jsPDF,
-  filtros: EstadoFiltrosBitacora,
+  filtros: FiltrosListado,
   totalFilas: number,
   fechaGeneracion: Date,
 ): number {
@@ -168,7 +174,7 @@ function ajustarTextoUnaLinea(doc: jsPDF, texto: string, anchoMaximo: number): s
 
 function iniciarPaginaBitacora(
   doc: jsPDF,
-  filtros: EstadoFiltrosBitacora,
+  filtros: FiltrosListado,
   totalFilas: number,
   fechaGeneracion: Date,
 ): number {
@@ -181,7 +187,7 @@ function iniciarPaginaBitacora(
 
 export function construirPdfBitacora(
   transacciones: ResumenTransaccion[],
-  filtros: EstadoFiltrosBitacora,
+  filtros: FiltrosListado,
   fechaGeneracion: Date = new Date(),
 ): jsPDF {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "letter" });
@@ -238,7 +244,7 @@ export const descargadorPdf = {
 
 export function exportarBitacoraPdf(
   transacciones: ResumenTransaccion[],
-  filtros: EstadoFiltrosBitacora,
+  filtros: FiltrosListado,
   fechaGeneracion: Date = new Date(),
 ): string {
   const nombreArchivo = `bitacora_transacciones_${formatearFechaArchivo(fechaGeneracion)}.pdf`;

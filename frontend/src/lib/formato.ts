@@ -1,4 +1,5 @@
 import type {
+  CodigoRechazo,
   Estatus,
   SistemaSolicitante,
   TipoMovimiento,
@@ -14,6 +15,15 @@ export const SISTEMAS_SOLICITANTES: readonly SistemaSolicitante[] = [
   "GEE",
   "GJA",
   "CIO",
+];
+
+export const CODIGOS_RECHAZO: readonly CodigoRechazo[] = [
+  "R01",
+  "R02",
+  "R03",
+  "R04",
+  "R05",
+  "R06",
 ];
 
 const MESES_CORTOS = [
@@ -127,6 +137,10 @@ export function formatearFechaArchivo(fecha: Date): string {
   const partes = extraerPartesHermosillo(fecha.toISOString());
   if (!partes) return "0000-00-00";
   return `${partes.anio}-${partes.mesNumero}-${partes.dia}`;
+}
+
+export function formatearHoraActualizacion(fecha: Date): string {
+  return formatearHoraSolo(fecha.toISOString());
 }
 
 export function etiquetaTipoOperacion(tipo: TipoOperacion): string {

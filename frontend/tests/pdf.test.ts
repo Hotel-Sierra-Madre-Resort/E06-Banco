@@ -9,6 +9,7 @@ import {
   exportarBitacoraPdf,
   exportarFR0603Pdf,
   exportarFR0604Pdf,
+  resumirFiltrosActivos,
 } from "@/lib/pdf";
 
 function crearResumen(indice: number, sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
@@ -79,6 +80,16 @@ describe("exportación PDF de la bitácora", () => {
     );
     const textoMultilinea = extraerTextoPdf(docMultilinea);
     expect(textoMultilinea).toContain("Linea 1 Linea 2");
+
+    expect(
+      resumirFiltrosActivos({
+        q: "SMR",
+        estatus: "RECHAZADA",
+        codigo_rechazo: "R03",
+        desde: "2026-11-01",
+        hasta: "2026-11-30",
+      }),
+    ).toBe('Búsqueda: "SMR" · Estatus: Rechazada · Código: R03 · Desde: 2026-11-01 · Hasta: 2026-11-30');
   });
 
   it("pagina automáticamente cuando el listado visible excede una hoja", () => {

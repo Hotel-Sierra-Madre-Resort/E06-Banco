@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ResumenTransaccion } from "@/api/transacciones";
-import { copiarAlPortapapeles, generarCsvTransacciones } from "@/lib/csv";
+import {
+  copiarAlPortapapeles,
+  descargadorCsv,
+  descargarCsvTransacciones,
+  generarCsvTransacciones,
+} from "@/lib/csv";
 
 function crearResumen(sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
   return {
@@ -135,5 +140,19 @@ describe("utilidades CSV", () => {
     });
 
     await expect(copiarAlPortapapeles("a,b")).rejects.toThrow("Permiso denegado");
+  });
+
+  it("descarga archivo CSV con BOM UTF-8 y fecha Hermosillo en el nombre", () => {
+    const guardarSpy = vi.spyOn(descargadorCsv, "guardar").mockImplementation(() => {});
+    const fecha = new Date("2026-12-01T02:00:00Z"); // 2026-11-30 19:00 en Hermosillo (-07:00)
+
+    const nombre = descargarCsvTransacciones([crearResumen()], fecha);
+
+    expect(nombre).toBe("bitacora_transacciones_2026-11-30.csv");
+    expect(guardarSpy).toHaveBeenCalledTimes(1);
+    const [contenido, archivo] = guardarSpy.mock.calls[0] ?? [];
+    expect(archivo).toBe("bitacora_transacciones_2026-11-30.csv");
+    expect(contenido?.startsWith("\uFEFF")).toBe(true);
+    expect(contenido).toContain("OP-2026-000101");
   });
 });
