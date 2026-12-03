@@ -1,5 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 
 import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
 import { descargadorPdf } from "@/lib/pdf";
@@ -54,11 +55,21 @@ function respuestaJson(cuerpo: unknown, status = 200): Response {
 }
 
 describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
+  const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   let wrapperActivo: ReturnType<typeof mount> | null = null;
 
-  function montarBitacora() {
-    wrapperActivo = mount(BitacoraVista, { attachTo: document.body });
-    return wrapperActivo;
+  async function montarBitacora() {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/", name: "transacciones", component: BitacoraVista }],
+    });
+    await router.push("/");
+    await router.isReady();
+    wrapperActivo = mount(BitacoraVista, {
+      attachTo: document.body,
+      global: { plugins: [router] },
+    });
+    return { wrapper: wrapperActivo, router };
   }
 
   afterEach(() => {
@@ -66,26 +77,36 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     wrapperActivo = null;
     vi.restoreAllMocks();
     document.body.innerHTML = "";
+    if (descriptorClipboardOriginal) {
+      Object.defineProperty(navigator, "clipboard", descriptorClipboardOriginal);
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
-  it("abre FR06-04 por defecto con casillas marcadas, movimientos y descarga PDF por pestaña", async () => {
+  it("abre FR06-04 por defecto con casillas marcadas, copia folio, descarga PDF y sincroniza ?folio=", async () => {
     const detalle = crearDetalleBase();
 
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [crearResumenBase()],
-        }),
-      )
-      .mockResolvedValueOnce(respuestaJson(detalle));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") return respuestaJson(detalle);
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
 
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
     const guardarPdfSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
 
-    const wrapper = montarBitacora();
+    const { wrapper, router } = await montarBitacora();
     await flushPromises();
 
     const botonDetalle = wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]');
@@ -93,8 +114,8 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     await botonDetalle.trigger("click");
     await flushPromises();
 
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(router.currentRoute.value.query.folio).toBe("OP-2026-000101");
+    expect(fetchMock).toHaveBeenCalledWith(
       "/api/transacciones/OP-2026-000101",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
@@ -107,6 +128,12 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     expect(dialogo.text()).toContain("RES-2026-000001");
     expect(dialogo.text()).toContain("15/11/2026");
     expect(dialogo.text()).toContain("09:04:12");
+
+    const btnCopiarFolio = dialogo.get('button[data-testid="boton-copiar-folio-modal"]');
+    await btnCopiarFolio.trigger("click");
+    await flushPromises();
+    expect(writeTextMock).toHaveBeenCalledWith("OP-2026-000101");
+    expect(btnCopiarFolio.text()).toContain("Copiado");
 
     expect(
       dialogo.get('[data-testid="casilla-tipo-TRANSFERENCIA"]').attributes("aria-checked"),
@@ -148,13 +175,12 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
       "FR06-03_RES-2026-000001.pdf",
     );
 
-    // Cierra con Escape y restaura el foco al disparador
+    // Cierra con Escape, limpia ?folio= y restaura el foco al disparador
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await flushPromises();
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(router.currentRoute.value.query.folio).toBeUndefined();
     expect(document.activeElement).toBe(botonDetalle.element);
-
-    wrapper.unmount();
   });
 
   it("muestra alerta de rechazo, estado sin movimientos y guiones en campos nulos de R06", async () => {
@@ -176,31 +202,32 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
       movimientos: [],
     });
 
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [
-            crearResumenBase({
-              folio_operacion: "OP-2026-000102",
-              folio_solicitud: null,
-              tipo_operacion: "RETIRO",
-              cuenta_origen: null,
-              cuenta_destino: null,
-              importe: null,
-              estatus: "RECHAZADA",
-              codigo_rechazo: "R06",
-              sistema_solicitante: null,
-              concepto: null,
-            }),
-          ],
-        }),
-      )
-      .mockResolvedValueOnce(respuestaJson(detalleR06));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000102") return respuestaJson(detalleR06);
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [
+          crearResumenBase({
+            folio_operacion: "OP-2026-000102",
+            folio_solicitud: null,
+            tipo_operacion: "RETIRO",
+            cuenta_origen: null,
+            cuenta_destino: null,
+            importe: null,
+            estatus: "RECHAZADA",
+            codigo_rechazo: "R06",
+            sistema_solicitante: null,
+            concepto: null,
+          }),
+        ],
+      });
+    });
 
-    const wrapper = montarBitacora();
+    const { wrapper } = await montarBitacora();
     await flushPromises();
 
     await wrapper.get('button[aria-label="Ver detalle de OP-2026-000102"]').trigger("click");
@@ -222,32 +249,32 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     expect(dialogo.get('[data-testid="fr03-titular-origen"]').text()).toBe("—");
     expect(dialogo.get('[data-testid="fr03-fecha"]').text()).toBe("—");
 
-    // Cierre al hacer clic en el botón cerrar
     await dialogo.get('button[data-testid="cerrar-modal"]').trigger("click");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
 
   it("cierra al hacer clic en el fondo y muestra error cuando el backend responde 404", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [crearResumenBase()],
-        }),
-      )
-      .mockResolvedValueOnce(
-        respuestaJson(
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") {
+        return respuestaJson(
           {
             error: "TRANSACCION_NO_ENCONTRADA",
             mensaje: "No existe la transacción solicitada.",
           },
           404,
-        ),
-      );
+        );
+      }
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
 
-    const wrapper = montarBitacora();
+    const { wrapper } = await montarBitacora();
     await flushPromises();
 
     await wrapper.get("tbody tr").trigger("click");
@@ -261,18 +288,19 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
   });
 
   it("bloquea el scroll del body y atrapa Tab y Shift+Tab dentro del diálogo", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [crearResumenBase()],
-        }),
-      )
-      .mockResolvedValueOnce(respuestaJson(crearDetalleBase()));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") return respuestaJson(crearDetalleBase());
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
 
-    const wrapper = montarBitacora();
+    const { wrapper } = await montarBitacora();
     await flushPromises();
 
     expect(document.body.style.overflow).toBe("");
@@ -282,22 +310,21 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
 
     expect(document.body.style.overflow).toBe("hidden");
 
-    const botonCerrar = wrapper.get('button[data-testid="cerrar-modal"]').element as HTMLElement;
-    const botonPdf = wrapper.get('button[data-testid="boton-pdf-modal"]').element as HTMLElement;
+    const primero = wrapper.get('button[data-testid="boton-copiar-folio-modal"]')
+      .element as HTMLElement;
+    const ultimo = wrapper.get('button[data-testid="boton-pdf-modal"]').element as HTMLElement;
 
-    botonPdf.focus();
+    ultimo.focus();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
-    expect(document.activeElement).toBe(botonCerrar);
+    expect(document.activeElement).toBe(primero);
 
-    botonCerrar.focus();
+    primero.focus();
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true }),
     );
-    expect(document.activeElement).toBe(botonPdf);
+    expect(document.activeElement).toBe(ultimo);
 
     await wrapper.get('button[data-testid="cerrar-modal"]').trigger("click");
     expect(document.body.style.overflow).toBe("");
-
-    wrapper.unmount();
   });
 });

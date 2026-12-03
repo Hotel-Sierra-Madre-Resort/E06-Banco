@@ -1,7 +1,19 @@
 <script setup lang="ts">
-import { AlertCircle, ChevronLeft, ChevronRight, Eye, RefreshCw, SearchX } from "lucide-vue-next";
+import {
+  AlertCircle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Eye,
+  RefreshCw,
+  SearchX,
+} from "lucide-vue-next";
+import { onScopeDispose, ref } from "vue";
 
 import type { ResumenTransaccion } from "@/api/transacciones";
+import { TAMANOS_PAGINA, type TamanoPagina } from "@/composables/usarTransacciones";
+import { copiarAlPortapapeles } from "@/lib/csv";
 import {
   etiquetaEstatus,
   etiquetaTipoOperacion,
@@ -12,7 +24,7 @@ import {
 defineProps<{
   transacciones: ResumenTransaccion[];
   total: number;
-  limite: number;
+  limite: TamanoPagina;
   desplazamiento: number;
   cargando: boolean;
   error: string | null;
@@ -29,7 +41,36 @@ const emit = defineEmits<{
   limpiarFiltros: [];
   paginaAnterior: [];
   paginaSiguiente: [];
+  actualizarLimite: [limite: TamanoPagina];
 }>();
+
+const folioCopiado = ref<string | null>(null);
+let temporizadorCopia: ReturnType<typeof setTimeout> | null = null;
+
+function limpiarTemporizadorCopia(): void {
+  if (temporizadorCopia !== null) {
+    clearTimeout(temporizadorCopia);
+    temporizadorCopia = null;
+  }
+}
+
+async function manejarCopiarFolio(folio: string): Promise<void> {
+  try {
+    await copiarAlPortapapeles(folio);
+    folioCopiado.value = folio;
+    limpiarTemporizadorCopia();
+    temporizadorCopia = setTimeout(() => {
+      folioCopiado.value = null;
+      temporizadorCopia = null;
+    }, 1500);
+  } catch {
+    folioCopiado.value = null;
+  }
+}
+
+onScopeDispose(() => {
+  limpiarTemporizadorCopia();
+});
 </script>
 
 <template>
@@ -124,7 +165,23 @@ const emit = defineEmits<{
             @keydown.enter.self="emit('seleccionar', item.folio_operacion)"
           >
             <td class="px-3.5 py-2.5 font-mono text-xs font-medium whitespace-nowrap text-foreground">
-              {{ item.folio_operacion }}
+              <div class="inline-flex items-center gap-1.5">
+                <span>{{ item.folio_operacion }}</span>
+                <button
+                  type="button"
+                  :data-testid="`copiar-folio-${item.folio_operacion}`"
+                  :aria-label="`Copiar folio ${item.folio_operacion}`"
+                  class="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  @click.stop="manejarCopiarFolio(item.folio_operacion)"
+                >
+                  <Check
+                    v-if="folioCopiado === item.folio_operacion"
+                    class="h-3.5 w-3.5 text-success"
+                    aria-hidden="true"
+                  />
+                  <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </td>
             <td class="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
               {{ item.folio_solicitud ?? "—" }}
@@ -187,15 +244,36 @@ const emit = defineEmits<{
     </div>
 
     <div
-      v-if="total > limite"
-      class="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-muted-foreground"
+      v-if="total > 0"
+      class="flex flex-wrap items-center justify-between gap-2.5 border-t border-border px-4 py-2.5 text-xs text-muted-foreground"
     >
       <span>
         Mostrando {{ desplazamiento + 1 }}–{{ Math.min(desplazamiento + limite, total) }} de
         {{ total }} (página {{ paginaActual }} de {{ totalPaginas }})
       </span>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-1.5">
+          <span>Por página</span>
+          <select
+            data-testid="selector-limite"
+            aria-label="Registros por página"
+            :value="limite"
+            :disabled="cargando"
+            class="h-8 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground focus:border-ring focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            @change="
+              emit(
+                'actualizarLimite',
+                Number(($event.target as HTMLSelectElement).value) as TamanoPagina,
+              )
+            "
+          >
+            <option v-for="opcion in TAMANOS_PAGINA" :key="opcion" :value="opcion">
+              {{ opcion }}
+            </option>
+          </select>
+        </label>
+
         <button
           type="button"
           data-testid="paginacion-anterior"

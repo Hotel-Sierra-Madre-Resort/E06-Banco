@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertCircle, FileDown, X } from "lucide-vue-next";
+import { AlertCircle, Check, Copy, FileDown, X } from "lucide-vue-next";
 import { nextTick, onScopeDispose, ref, watch } from "vue";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/api/transacciones";
 import FormatoFR0603 from "@/components/bitacora/FormatoFR0603.vue";
 import FormatoFR0604 from "@/components/bitacora/FormatoFR0604.vue";
+import { copiarAlPortapapeles } from "@/lib/csv";
 import { etiquetaTipoMovimiento, formatearImporte } from "@/lib/formato";
 
 type PestanaFormato = "FR06-04" | "FR06-03";
@@ -30,11 +31,13 @@ const detalle = ref<DetalleTransaccion | null>(null);
 const cargando = ref(false);
 const error = ref<string | null>(null);
 const errorPdf = ref<string | null>(null);
+const folioCopiado = ref(false);
 const pestanaActiva = ref<PestanaFormato>("FR06-04");
 const botonCerrarRef = ref<HTMLButtonElement | null>(null);
 const dialogoRef = ref<HTMLElement | null>(null);
 
 let controladorActivo: AbortController | null = null;
+let temporizadorCopia: ReturnType<typeof setTimeout> | null = null;
 let overflowPrevio: string | null = null;
 let scrollBloqueado = false;
 
@@ -126,6 +129,28 @@ function manejarTeclado(evento: KeyboardEvent): void {
   }
 }
 
+function limpiarTemporizadorCopia(): void {
+  if (temporizadorCopia !== null) {
+    clearTimeout(temporizadorCopia);
+    temporizadorCopia = null;
+  }
+}
+
+async function manejarCopiarFolio(): Promise<void> {
+  if (!props.folioOperacion) return;
+  try {
+    await copiarAlPortapapeles(props.folioOperacion);
+    folioCopiado.value = true;
+    limpiarTemporizadorCopia();
+    temporizadorCopia = setTimeout(() => {
+      folioCopiado.value = false;
+      temporizadorCopia = null;
+    }, 1500);
+  } catch {
+    folioCopiado.value = false;
+  }
+}
+
 async function manejarExportarPdf(): Promise<void> {
   if (!detalle.value) return;
 
@@ -167,6 +192,7 @@ onScopeDispose(() => {
   window.removeEventListener("keydown", manejarTeclado);
   restaurarScrollBody();
   cancelarCarga();
+  limpiarTemporizadorCopia();
 });
 </script>
 
@@ -186,7 +212,19 @@ onScopeDispose(() => {
     >
       <header class="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
         <div>
-          <p class="font-mono text-xs text-muted-foreground">{{ folioOperacion }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="font-mono text-xs text-muted-foreground">{{ folioOperacion }}</p>
+            <button
+              type="button"
+              data-testid="boton-copiar-folio-modal"
+              class="inline-flex h-6 items-center gap-1 rounded border border-border bg-secondary px-1.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
+              @click="manejarCopiarFolio"
+            >
+              <Check v-if="folioCopiado" class="h-3 w-3 text-success" aria-hidden="true" />
+              <Copy v-else class="h-3 w-3" aria-hidden="true" />
+              <span>{{ folioCopiado ? "Copiado" : "Copiar folio" }}</span>
+            </button>
+          </div>
           <h2 id="titulo-modal-comprobante" class="text-base font-semibold text-foreground">
             Comprobante y solicitud de transacción
           </h2>
