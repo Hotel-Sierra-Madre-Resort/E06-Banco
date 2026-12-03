@@ -8,7 +8,7 @@ Disponible en [`https://banco-smr.kodicx.dev/`](https://banco-smr.kodicx.dev/) e
 
 - **Búsqueda y filtros:** por folio de operación/solicitud, cuenta o concepto (`q`), estatus, código de rechazo (`R01`–`R06`), tipo de operación, sistema solicitante y rango de fechas calendario en hora local de Hermosillo (`Desde` / `Hasta`).
 - **Enlaces compartibles:** los filtros, el tamaño de página (`25`, `50`, `100`), la página actual y el comprobante abierto (`?folio=OP-...`) se sincronizan en la URL para recargar o compartir un caso específico.
-- **Monitoreo en vivo:** indicador de estado del servicio (`GET /api/salud`), botón **Actualizar**, marca de hora de última actualización y modo **Auto 15s**.
+- **Monitoreo en vivo:** indicador de estado del servicio (`GET /api/salud`), botón **Actualizar**, marca de hora de última actualización y modo **Auto 15s**, que refresca el listado y el estado del servicio.
 - **Exportación y comprobantes:** copiar CSV al portapapeles, descargar archivo `.csv` (UTF-8 con BOM), exportar el listado a PDF y abrir cualquier fila para ver o descargar los formatos oficiales **`FR06-04`** y **`FR06-03`** junto con sus movimientos generados.
 
 ---
@@ -77,3 +77,5 @@ Permite verificar que la API responde y tiene conexión activa con la base de da
 
 - **`200`:** `{"estatus": "ok", "base_de_datos": "ok"}`
 - **`503` (`SERVICIO_NO_DISPONIBLE`):** la base de datos no responde.
+
+Las consultas de transacciones y de salud responden con `Cache-Control: no-store`: el navegador no guarda copias con saldos ni nombres de titulares.
