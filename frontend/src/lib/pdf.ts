@@ -80,6 +80,19 @@ const COLUMNAS_BITACORA: readonly ColumnaTablaPdf[] = [
   },
 ];
 
+export interface PosicionListado {
+  total: number;
+  paginaActual: number;
+  totalPaginas: number;
+}
+
+function describirRegistros(totalFilas: number, posicion?: PosicionListado): string {
+  if (!posicion) return `Registros exportados: ${totalFilas}`;
+  const { total, paginaActual, totalPaginas } = posicion;
+  const pagina = `Página ${paginaActual} de ${totalPaginas} del listado`;
+  return `Registros exportados: ${totalFilas} de ${total} · ${pagina}`;
+}
+
 export function resumirFiltrosActivos(filtros: FiltrosListado): string {
   const activos: string[] = [];
   if (filtros.q?.trim()) activos.push(`Búsqueda: "${filtros.q.trim()}"`);
@@ -99,6 +112,7 @@ function dibujarEncabezadoBitacora(
   filtros: FiltrosListado,
   totalFilas: number,
   fechaGeneracion: Date,
+  posicion?: PosicionListado,
 ): number {
   const margenX = 12;
   const anchoUtil = 279.4 - margenX * 2;
@@ -117,8 +131,9 @@ function dibujarEncabezadoBitacora(
 
   doc.setFontSize(8.5);
   doc.setTextColor(99, 99, 107);
+  const generado = formatearFechaHoraTabla(fechaGeneracion.toISOString());
   doc.text(
-    `Generado: ${formatearFechaHoraTabla(fechaGeneracion.toISOString())} · Registros exportados: ${totalFilas}`,
+    `Generado: ${generado} · ${describirRegistros(totalFilas, posicion)}`,
     279.4 - margenX,
     14,
     { align: "right" },
@@ -177,8 +192,9 @@ function iniciarPaginaBitacora(
   filtros: FiltrosListado,
   totalFilas: number,
   fechaGeneracion: Date,
+  posicion?: PosicionListado,
 ): number {
-  const yInicio = dibujarEncabezadoBitacora(doc, filtros, totalFilas, fechaGeneracion);
+  const yInicio = dibujarEncabezadoBitacora(doc, filtros, totalFilas, fechaGeneracion, posicion);
   const yFilas = dibujarCabeceraTabla(doc, yInicio);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.3);
@@ -189,18 +205,19 @@ export function construirPdfBitacora(
   transacciones: ResumenTransaccion[],
   filtros: FiltrosListado,
   fechaGeneracion: Date = new Date(),
+  posicion?: PosicionListado,
 ): jsPDF {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "letter" });
   const margenX = 12;
   const limiteInferiorY = 198;
   const altoFila = 6.5;
 
-  let y = iniciarPaginaBitacora(doc, filtros, transacciones.length, fechaGeneracion);
+  let y = iniciarPaginaBitacora(doc, filtros, transacciones.length, fechaGeneracion, posicion);
 
   for (let idx = 0; idx < transacciones.length; idx += 1) {
     if (y + altoFila > limiteInferiorY) {
       doc.addPage("letter", "landscape");
-      y = iniciarPaginaBitacora(doc, filtros, transacciones.length, fechaGeneracion);
+      y = iniciarPaginaBitacora(doc, filtros, transacciones.length, fechaGeneracion, posicion);
     }
 
     const item = transacciones[idx];
@@ -246,9 +263,10 @@ export function exportarBitacoraPdf(
   transacciones: ResumenTransaccion[],
   filtros: FiltrosListado,
   fechaGeneracion: Date = new Date(),
+  posicion?: PosicionListado,
 ): string {
   const nombreArchivo = `bitacora_transacciones_${formatearFechaArchivo(fechaGeneracion)}.pdf`;
-  const doc = construirPdfBitacora(transacciones, filtros, fechaGeneracion);
+  const doc = construirPdfBitacora(transacciones, filtros, fechaGeneracion, posicion);
   descargadorPdf.guardar(doc, nombreArchivo);
   return nombreArchivo;
 }

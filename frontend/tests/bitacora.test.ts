@@ -55,11 +55,14 @@ function listadoDeUno(transaccion: ResumenTransaccion = crearTransaccion()): Lis
 }
 
 function simularApi(listado: ListadoTransacciones = listadoDeUno()) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-    String(url) === "/api/salud"
-      ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
-      : respuestaJson(listado),
-  );
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const ruta = String(url);
+    if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+    if (ruta.startsWith("/api/transacciones/")) {
+      return respuestaJson({ error: "TRANSACCION_NO_ENCONTRADA", mensaje: "No existe." }, 404);
+    }
+    return respuestaJson(listado);
+  });
 }
 
 function llamadasSalud(fetchMock: { mock: { calls: unknown[][] } }): number {
@@ -83,6 +86,7 @@ describe("BitacoraVista (IG 6.1)", () => {
   afterEach(() => {
     wrapperActivo?.unmount();
     wrapperActivo = null;
+    vi.mocked(exportarBitacoraPdf).mockClear();
     expect(document.body.style.overflow).toBe("");
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -645,6 +649,7 @@ describe("BitacoraVista (IG 6.1)", () => {
     await vi.advanceTimersByTimeAsync(100);
     await flushPromises();
     expect(llamadasTransacciones(fetchMock)).toHaveLength(1);
+    expect(llamadasSalud(fetchMock)).toBe(1);
 
     await vi.advanceTimersByTimeAsync(200);
     await flushPromises();
@@ -754,11 +759,10 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   it("el PDF resume los filtros de la última carga, no lo que se escribe sin aplicar", async () => {
-    vi.mocked(exportarBitacoraPdf).mockClear();
     vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
-    simularApi();
+    simularApi({ ...listadoDeUno(), total: 120, limite: 25 });
 
-    const { wrapper } = await montarConRuta();
+    const { wrapper } = await montarConRuta("/?limite=25");
     await flushPromises();
     const busqueda = wrapper.get('input[data-testid="filtro-q"]');
     await busqueda.setValue("hotel");
@@ -771,6 +775,8 @@ describe("BitacoraVista (IG 6.1)", () => {
     expect(exportarBitacoraPdf).toHaveBeenCalledWith(
       expect.any(Array),
       expect.objectContaining({ q: "hotel" }),
+      expect.any(Date),
+      { total: 120, paginaActual: 1, totalPaginas: 5 },
     );
   });
 
@@ -790,14 +796,29 @@ describe("BitacoraVista (IG 6.1)", () => {
     const { wrapper } = await montarConRuta();
     await flushPromises();
     const mensajeError = () => wrapper.get('[data-testid="error-exportacion"]').text();
+    const anuncio = () => wrapper.get('[data-testid="aviso-exportacion"]').text();
 
     await wrapper.get('button[data-testid="boton-copiar-csv"]').trigger("click");
     await flushPromises();
     expect(mensajeError()).toBe("No se pudo copiar al portapapeles.");
+    expect(anuncio()).toBe("No se pudo copiar al portapapeles.");
 
     await wrapper.get('button[data-testid="boton-descargar-csv"]').trigger("click");
     await flushPromises();
     expect(mensajeError()).toBe("No se pudo descargar el archivo CSV.");
+
+    const textos: string[] = [];
+    const observador = new MutationObserver(() => textos.push(anuncio()));
+    observador.observe(wrapper.get('[data-testid="aviso-exportacion"]').element, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    await wrapper.get('button[data-testid="boton-descargar-csv"]').trigger("click");
+    await flushPromises();
+    observador.disconnect();
+    expect(textos).toContain("");
+    expect(anuncio()).toBe("No se pudo descargar el archivo CSV.");
 
     await wrapper.get('button[data-testid="boton-exportar-pdf"]').trigger("click");
     await flushPromises();
@@ -902,5 +923,243 @@ describe("BitacoraVista (IG 6.1)", () => {
     await flushPromises();
     expect(aviso()).toBe("No se pudo copiar el folio OP-2026-000102");
     expect(icono("OP-2026-000102")).toContain("text-destructive");
+  });
+
+  it("anuncia la copia del CSV y limpia el error anterior al tener éxito", async () => {
+    simularApi();
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("denegado"))
+      .mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    const boton = wrapper.get('button[data-testid="boton-copiar-csv"]');
+
+    await boton.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="error-exportacion"]').exists()).toBe(true);
+
+    await boton.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="error-exportacion"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="aviso-exportacion"]').text()).toBe(
+      "CSV copiado al portapapeles",
+    );
+  });
+
+  it("una búsqueda pendiente no deshace Siguiente ni duplica la petición", async () => {
+    const fetchMock = simularApi({ ...listadoDeUno(), total: 300 });
+
+    const { wrapper, router } = await montarConRuta();
+    await flushPromises();
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("abc");
+    await wrapper.get('button[data-testid="paginacion-siguiente"]').trigger("click");
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(350);
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.pagina).toBe("2");
+    expect(llamadasTransacciones(fetchMock)).toEqual([
+      "/api/transacciones?limite=100&desplazamiento=0",
+      "/api/transacciones?q=abc&limite=100&desplazamiento=100",
+    ]);
+  });
+
+  it("una búsqueda pendiente no duplica la petición al pulsar Anterior", async () => {
+    const fetchMock = simularApi({ ...listadoDeUno(), total: 300 });
+
+    const { wrapper } = await montarConRuta("/?pagina=2");
+    await flushPromises();
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("abc");
+    await wrapper.get('button[data-testid="paginacion-anterior"]').trigger("click");
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(350);
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock)).toEqual([
+      "/api/transacciones?limite=100&desplazamiento=100",
+      "/api/transacciones?q=abc&limite=100&desplazamiento=0",
+    ]);
+  });
+
+  it("una búsqueda pendiente no duplica la petición al cambiar el tamaño de página", async () => {
+    const fetchMock = simularApi({ ...listadoDeUno(), total: 300 });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("abc");
+    await wrapper.get('select[data-testid="selector-limite"]').setValue("25");
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(350);
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock)).toEqual([
+      "/api/transacciones?limite=100&desplazamiento=0",
+      "/api/transacciones?q=abc&limite=25&desplazamiento=0",
+    ]);
+  });
+
+  it("Siguiente queda deshabilitado al llegar al desplazamiento máximo", async () => {
+    simularApi({ ...listadoDeUno(), total: 2_000_000 });
+
+    const { wrapper } = await montarConRuta("/?pagina=10001");
+    await flushPromises();
+
+    expect(
+      wrapper.get('button[data-testid="paginacion-siguiente"]').attributes("disabled"),
+    ).toBeDefined();
+  });
+
+  it("en la última página exacta Siguiente queda deshabilitado", async () => {
+    simularApi({ ...listadoDeUno(), total: 50 });
+
+    const { wrapper } = await montarConRuta("/?limite=25&pagina=2");
+    await flushPromises();
+
+    expect(
+      wrapper.get('button[data-testid="paginacion-siguiente"]').attributes("disabled"),
+    ).toBeDefined();
+  });
+
+  it("una carga abortada no apaga 'cargando' mientras la nueva sigue en vuelo", async () => {
+    let peticiones = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      if (String(url) === "/api/salud") {
+        return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      }
+      peticiones += 1;
+      if (peticiones === 1) return Promise.resolve(respuestaJson(listadoDeUno()));
+      return new Promise((_resolve, reject) => {
+        (init?.signal as AbortSignal).addEventListener("abort", () => {
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    await wrapper.get('select[data-testid="filtro-estatus"]').setValue("APROBADA");
+    await wrapper.get('select[data-testid="filtro-tipo"]').setValue("RETIRO");
+    await flushPromises();
+
+    const actualizar = wrapper.get('button[data-testid="boton-actualizar"]');
+    expect(actualizar.attributes("disabled")).toBeDefined();
+  });
+
+  it("un 503 viejo que llega tarde no muestra la alerta", async () => {
+    const resolvedores: ((respuesta: Response) => void)[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+      if (String(url) === "/api/salud") {
+        return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      }
+      return new Promise((resolve) => resolvedores.push(resolve));
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    await wrapper.get('select[data-testid="filtro-estatus"]').setValue("APROBADA");
+    resolvedores[1]?.(respuestaJson(listadoDeUno()));
+    await flushPromises();
+    resolvedores[0]?.(respuestaJson({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "viejo" }, 503));
+    await flushPromises();
+
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it("el PDF usa los filtros pedidos, no lo escrito con la carga en vuelo", async () => {
+    vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+    const resolvedores: ((respuesta: Response) => void)[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+      if (String(url) === "/api/salud") {
+        return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      }
+      return new Promise((resolve) => resolvedores.push(resolve));
+    });
+
+    const { wrapper } = await montarConRuta("/?q=hotel");
+    await flushPromises();
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("sin aplicar");
+    resolvedores[0]?.(respuestaJson(listadoDeUno()));
+    await flushPromises();
+    await wrapper.get('button[data-testid="boton-exportar-pdf"]').trigger("click");
+    await flushPromises();
+
+    expect(exportarBitacoraPdf).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ q: "hotel" }),
+      expect.any(Date),
+      expect.any(Object),
+    );
+  });
+
+  it("cambiar filtro, búsqueda o tamaño desde la página 3 vuelve a la primera", async () => {
+    const fetchMock = simularApi({ ...listadoDeUno(), total: 300, limite: 25 });
+
+    const { wrapper, router } = await montarConRuta("/?limite=25&pagina=3");
+    await flushPromises();
+    await wrapper.get('select[data-testid="filtro-estatus"]').setValue("APROBADA");
+    await flushPromises();
+    expect(router.currentRoute.value.query.pagina).toBeUndefined();
+
+    await router.replace({ query: { limite: "25", pagina: "3" } });
+    await flushPromises();
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("hotel");
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+    expect(router.currentRoute.value.query.pagina).toBeUndefined();
+
+    await router.replace({ query: { limite: "25", pagina: "3" } });
+    await flushPromises();
+    await wrapper.get('select[data-testid="selector-limite"]').setValue("50");
+    await flushPromises();
+    expect(router.currentRoute.value.query.pagina).toBeUndefined();
+    expect(llamadasTransacciones(fetchMock).at(-1)).toBe(
+      "/api/transacciones?limite=50&desplazamiento=0",
+    );
+  });
+
+  it("una navegación externa a / aplica el tamaño y la página predeterminados", async () => {
+    const fetchMock = simularApi({ ...listadoDeUno(), total: 300 });
+
+    const { router } = await montarConRuta("/?limite=25&pagina=3");
+    await flushPromises();
+    await router.push("/");
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock).at(-1)).toBe(
+      "/api/transacciones?limite=100&desplazamiento=0",
+    );
+  });
+
+  it("con solo fechas y sin resultados ofrece limpiar los filtros", async () => {
+    simularApi({ total: 0, limite: 100, desplazamiento: 0, transacciones: [] });
+
+    const { wrapper } = await montarConRuta("/?desde=2026-11-01");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("No hay transacciones que coincidan");
+    expect(wrapper.find('button[data-testid="boton-limpiar-filtros"]').exists()).toBe(true);
+  });
+
+  it("Enter en la fila abre el detalle, pero no sobre el botón de copiar folio", async () => {
+    simularApi();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+
+    const { wrapper, router } = await montarConRuta();
+    await flushPromises();
+    await wrapper
+      .get('button[data-testid="copiar-folio-OP-2026-000101"]')
+      .trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(router.currentRoute.value.query.folio).toBeUndefined();
+
+    await wrapper.get("tbody tr").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(router.currentRoute.value.query.folio).toBe("OP-2026-000101");
   });
 });

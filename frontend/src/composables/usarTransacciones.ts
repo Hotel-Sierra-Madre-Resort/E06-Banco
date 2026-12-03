@@ -11,6 +11,7 @@ import {
   type TipoOperacion,
 } from "@/api/transacciones";
 import {
+  MAX_DESPLAZAMIENTO,
   claveConsultaListado,
   construirQueryDesdeEstado,
   crearFiltrosVacios,
@@ -58,7 +59,10 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
   const paginaActual = computed(() => Math.floor(desplazamiento.value / limite.value) + 1);
   const totalPaginas = computed(() => Math.max(1, Math.ceil(total.value / limite.value)));
   const hayPaginaAnterior = computed(() => desplazamiento.value > 0);
-  const hayPaginaSiguiente = computed(() => desplazamiento.value + limite.value < total.value);
+  const hayPaginaSiguiente = computed(() => {
+    const siguienteDesplazamiento = desplazamiento.value + limite.value;
+    return siguienteDesplazamiento < total.value && siguienteDesplazamiento <= MAX_DESPLAZAMIENTO;
+  });
 
   function estadoActual(): EstadoBitacoraUrl {
     return {
@@ -210,6 +214,7 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
 
   function actualizarLimite(nuevoLimite: TamanoPagina): void {
     if (limite.value === nuevoLimite) return;
+    cancelarTemporizador();
     limite.value = nuevoLimite;
     aplicarYRecargar(true);
   }
@@ -222,12 +227,14 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
 
   function irPaginaAnterior(): void {
     if (!hayPaginaAnterior.value) return;
+    cancelarTemporizador();
     desplazamiento.value = Math.max(0, desplazamiento.value - limite.value);
     aplicarYRecargar();
   }
 
   function irPaginaSiguiente(): void {
     if (!hayPaginaSiguiente.value) return;
+    cancelarTemporizador();
     desplazamiento.value += limite.value;
     aplicarYRecargar();
   }
@@ -243,7 +250,6 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
       detenerIntervaloAutoRefresco();
       return;
     }
-    detenerIntervaloAutoRefresco();
     temporizadorAutoRefresco = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") {
         return;

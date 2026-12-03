@@ -7,7 +7,7 @@ import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
 import TablaTransacciones from "@/components/bitacora/TablaTransacciones.vue";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
 import { usarSalud, type EstadoSaludServicio } from "@/composables/usarSalud";
-import { usarTransacciones } from "@/composables/usarTransacciones";
+import { INTERVALO_AUTO_REFRESCO_MS, usarTransacciones } from "@/composables/usarTransacciones";
 import { descargarCsvTransacciones, generarCsvTransacciones } from "@/lib/csv";
 import { formatearHoraActualizacion } from "@/lib/formato";
 
@@ -57,6 +57,10 @@ const errorExportacion = ref<string | null>(null);
 let disparadorPrevio: HTMLElement | null = null;
 
 const indicadorSalud = computed(() => ESTADOS_SALUD[estadoSalud.value]);
+const etiquetaAutoRefresco = `Auto ${INTERVALO_AUTO_REFRESCO_MS / 1000}s`;
+const avisoExportacion = computed(
+  () => errorExportacion.value ?? (csvCopiado.value ? "CSV copiado al portapapeles" : ""),
+);
 
 const textoActualizacion = computed(() =>
   ultimaActualizacion.value
@@ -68,23 +72,30 @@ async function manejarActualizarTodo(): Promise<void> {
   await Promise.all([recargar(), verificarSalud()]);
 }
 
+async function mostrarErrorExportacion(mensaje: string): Promise<void> {
+  // Vaciar la región viva antes de escribir hace que un mismo error repetido se vuelva a anunciar.
+  errorExportacion.value = null;
+  await nextTick();
+  errorExportacion.value = mensaje;
+}
+
 async function manejarCopiarCsv(): Promise<void> {
   if (transacciones.value.length === 0) return;
 
   errorExportacion.value = null;
   if (!(await copiarCsv(generarCsvTransacciones(transacciones.value)))) {
-    errorExportacion.value = "No se pudo copiar al portapapeles.";
+    await mostrarErrorExportacion("No se pudo copiar al portapapeles.");
   }
 }
 
-function manejarDescargarCsv(): void {
+async function manejarDescargarCsv(): Promise<void> {
   if (transacciones.value.length === 0) return;
 
   errorExportacion.value = null;
   try {
     descargarCsvTransacciones(transacciones.value);
   } catch {
-    errorExportacion.value = "No se pudo descargar el archivo CSV.";
+    await mostrarErrorExportacion("No se pudo descargar el archivo CSV.");
   }
 }
 
@@ -94,9 +105,13 @@ async function manejarExportarPdf(): Promise<void> {
   errorExportacion.value = null;
   try {
     const { exportarBitacoraPdf } = await import("@/lib/pdf");
-    exportarBitacoraPdf(transacciones.value, filtrosAplicados.value);
+    exportarBitacoraPdf(transacciones.value, filtrosAplicados.value, new Date(), {
+      total: total.value,
+      paginaActual: paginaActual.value,
+      totalPaginas: totalPaginas.value,
+    });
   } catch {
-    errorExportacion.value = "No se pudo generar el PDF del listado.";
+    await mostrarErrorExportacion("No se pudo generar el PDF del listado.");
   }
 }
 
@@ -201,7 +216,7 @@ async function manejarCerrarModal(): Promise<void> {
             ]"
             @click="alternarAutoRefresco"
           >
-            <span>Auto 15s</span>
+            <span>{{ etiquetaAutoRefresco }}</span>
           </button>
 
           <button
@@ -241,13 +256,13 @@ async function manejarCerrarModal(): Promise<void> {
       </template>
     </FiltrosBitacora>
 
-    <p class="sr-only" role="status">
-      {{ csvCopiado ? "CSV copiado al portapapeles" : "" }}
+    <p class="sr-only" role="status" data-testid="aviso-exportacion">
+      {{ avisoExportacion }}
     </p>
 
     <p
       v-if="errorExportacion"
-      role="status"
+      aria-hidden="true"
       data-testid="error-exportacion"
       class="text-xs font-medium text-destructive-muted-foreground"
     >

@@ -334,4 +334,36 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     await wrapper.get('button[data-testid="cerrar-modal"]').trigger("click");
     expect(document.body.style.overflow).toBe("");
   });
+
+  it("si falla copiar el folio lo muestra en el botón y lo anuncia", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") return respuestaJson(crearDetalleBase());
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denegado")) },
+      configurable: true,
+    });
+
+    const { wrapper } = await montarBitacora();
+    await flushPromises();
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+
+    const dialogo = wrapper.get('[role="dialog"]');
+    await dialogo.get('button[data-testid="boton-copiar-folio-modal"]').trigger("click");
+    await flushPromises();
+
+    expect(dialogo.get('button[data-testid="boton-copiar-folio-modal"]').text()).toContain(
+      "No se pudo copiar",
+    );
+    expect(dialogo.get('span.sr-only[role="status"]').text()).toBe("No se pudo copiar el folio");
+  });
 });
