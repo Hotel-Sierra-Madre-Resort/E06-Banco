@@ -16,16 +16,16 @@ const ENCABEZADOS_CSV = [
 ];
 
 const PREFIJO_FORMULA_RE = /^(?:[\r\n]|[\s\u00A0]*[=+\-@])/;
-const FORMULA_TRAS_SALTO_RE = /(\r\n|[\r\n])(?=[^\S\r\n]*[=+\-@])/g;
+const FORMULA_TRAS_LIMITE_RE = /([\r\n;])(?=[^\S\r\n]*[=+\-@])/g;
 
 function sanitizarYEscaparCelda(valor: string | number | null | undefined): string {
   if (valor === null || valor === undefined) return "";
   if (typeof valor === "number") return valor.toFixed(2);
 
   // Al pegar en una hoja de cálculo, un tabulador parte la celda en columnas y cada línea de una
-  // celda multilínea puede caer en su propia fila. El ';' va entre comillas para las regiones que
-  // lo usan como separador al abrir el archivo.
-  let texto = String(valor).replace(/\t/g, " ").replace(FORMULA_TRAS_SALTO_RE, "$1'");
+  // celda multilínea puede caer en su propia fila. En las regiones que separan con ';', la hoja
+  // parte la fila en cada ';' sin respetar las comillas: lo que sigue también puede ser una celda.
+  let texto = String(valor).replace(/\t/g, " ").replace(FORMULA_TRAS_LIMITE_RE, "$1'");
   if (PREFIJO_FORMULA_RE.test(texto)) {
     texto = `'${texto}`;
   }

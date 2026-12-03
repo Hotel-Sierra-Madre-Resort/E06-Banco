@@ -25,6 +25,35 @@ function crearResumen(sobreescritura: Partial<ResumenTransaccion> = {}): Resumen
   };
 }
 
+// Como una hoja de cálculo: la comilla solo delimita si abre el campo; a mitad de campo es literal.
+function celdasComoHojaDeCalculo(fila: string, separador: "," | ";"): string[] {
+  const celdas: string[] = [];
+  let posicion = 0;
+  while (posicion <= fila.length) {
+    let valor = "";
+    if (fila[posicion] === '"') {
+      posicion += 1;
+      while (posicion < fila.length) {
+        if (fila.startsWith('""', posicion)) {
+          valor += '"';
+          posicion += 2;
+        } else if (fila[posicion] === '"') {
+          posicion += 1;
+          break;
+        } else {
+          valor += fila[posicion];
+          posicion += 1;
+        }
+      }
+    }
+    const fin = fila.indexOf(separador, posicion);
+    valor += fila.slice(posicion, fin === -1 ? undefined : fin);
+    celdas.push(valor);
+    posicion = fin === -1 ? fila.length + 1 : fin + 1;
+  }
+  return celdas;
+}
+
 describe("utilidades CSV", () => {
   const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
@@ -126,17 +155,32 @@ describe("utilidades CSV", () => {
     expect(csv).toContain('"\'\n\'=1+1"');
   });
 
-  it("no deja fórmulas sueltas tras un tabulador o un punto y coma a mitad de celda", () => {
-    const csv = generarCsvTransacciones([
-      crearResumen({ concepto: "x\t=1+1" }),
-      crearResumen({ folio_operacion: "OP-2026-000102", concepto: "x;=1+1" }),
-      crearResumen({ folio_operacion: "OP-2026-000103", concepto: "x;  @SUM(1)" }),
-    ]);
-    const [, tabulador, puntoYComa, arroba] = csv.split("\r\n");
+  it("ninguna celda empieza con fórmula al abrir con ',' o ';' como separador", () => {
+    const conceptos = [
+      "x\t=1+1",
+      "x;=1+1;",
+      "x;  @SUM(1)",
+      "a;+cmd|calc!A0;",
+      "a;-2+3;",
+      "=1+1",
+      "\u00A0+1",
+    ];
+    const csv = generarCsvTransacciones(
+      conceptos.map((concepto, indice) =>
+        crearResumen({ folio_operacion: `OP-2026-00020${indice}`, concepto }),
+      ),
+    );
+    const filas = csv.split("\r\n").slice(1);
 
-    expect(tabulador?.endsWith(",x =1+1")).toBe(true);
-    expect(puntoYComa?.endsWith(',"x;=1+1"')).toBe(true);
-    expect(arroba?.endsWith(',"x;  @SUM(1)"')).toBe(true);
+    for (const separador of [",", ";"] as const) {
+      for (const fila of filas) {
+        const peligrosas = celdasComoHojaDeCalculo(fila, separador).filter((celda) =>
+          /^[\s\u00A0]*[=+\-@]/.test(celda),
+        );
+        expect(peligrosas, `${separador} en ${fila}`).toEqual([]);
+      }
+    }
+    expect(csv).not.toContain("\t");
   });
 
   it("neutraliza una fórmula al inicio de cualquier línea dentro de la celda", () => {
