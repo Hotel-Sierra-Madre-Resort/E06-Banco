@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import ColumnElement, Select, case, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import (
     PATRON_FOLIO_OPERACION,
+    CodigoRechazo,
     Estatus,
     SistemaSolicitante,
     TipoMovimiento,
@@ -30,6 +31,9 @@ class FiltrosTransacciones:
     estatus: Estatus | None = None
     tipo_operacion: TipoOperacion | None = None
     sistema_solicitante: SistemaSolicitante | None = None
+    codigo_rechazo: CodigoRechazo | None = None
+    desde: date | None = None
+    hasta: date | None = None
 
 
 @dataclass(frozen=True)
@@ -62,9 +66,16 @@ def condiciones_filtro(filtros: FiltrosTransacciones) -> list[ColumnElement[bool
         (Transaccion.estatus, filtros.estatus),
         (Transaccion.tipo_operacion, filtros.tipo_operacion),
         (Transaccion.sistema_solicitante, filtros.sistema_solicitante),
+        (Transaccion.codigo_rechazo, filtros.codigo_rechazo),
     ):
         if valor is not None:
             condiciones.append(columna == valor)
+    if filtros.desde is not None:
+        condiciones.append(Transaccion.fecha_hora >= datetime.combine(filtros.desde, time.min))
+    if filtros.hasta is not None:
+        condiciones.append(
+            Transaccion.fecha_hora < datetime.combine(filtros.hasta + timedelta(days=1), time.min)
+        )
     return condiciones
 
 

@@ -1,13 +1,15 @@
 import json
 import logging
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bd import obtener_sesion
-from app.dominio import Estatus, SistemaSolicitante, TipoOperacion
+from app.dominio import CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
 from app.esquemas import (
     CUERPO_SOLTRANSF,
     DetalleTransaccion,
@@ -141,14 +143,31 @@ async def listar_transacciones(
     estatus: Estatus | None = None,
     tipo_operacion: TipoOperacion | None = None,
     sistema_solicitante: SistemaSolicitante | None = None,
+    codigo_rechazo: CodigoRechazo | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
     limite: Annotated[int, Query(ge=1, le=500)] = 100,
     desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> RespuestaJSONDecimal:
+    if desde is not None and hasta is not None and desde > hasta:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("query", "desde"),
+                    "msg": "La fecha 'desde' no puede ser posterior a 'hasta'.",
+                    "input": str(desde),
+                }
+            ]
+        )
     filtros = FiltrosTransacciones(
         q=q,
         estatus=estatus,
         tipo_operacion=tipo_operacion,
         sistema_solicitante=sistema_solicitante,
+        codigo_rechazo=codigo_rechazo,
+        desde=desde,
+        hasta=hasta,
     )
     try:
         filas, total = await repositorio.listar(filtros, limite, desplazamiento)

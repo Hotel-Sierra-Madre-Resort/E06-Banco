@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 import simplejson
 
+from app.dominio import CodigoRechazo
 from app.esquemas import (
     EstadoSalud,
     ListadoTransacciones,
@@ -10,7 +11,7 @@ from app.esquemas import (
     ResumenTransaccion,
 )
 from app.modelos import Transaccion
-from app.repositorios.transacciones import escapar_like
+from app.repositorios.transacciones import FiltrosTransacciones, condiciones_filtro, escapar_like
 
 
 def test_escapar_like_escapa_barra_porcentaje_y_guion_bajo():
@@ -49,3 +50,19 @@ def test_resumen_transaccion_serializa_fecha_hermosillo_e_importe_decimal():
 def test_estado_salud_serializa_campos_esperados():
     estado = EstadoSalud(estatus="ok", base_de_datos="ok")
     assert estado.model_dump() == {"estatus": "ok", "base_de_datos": "ok"}
+
+
+def test_condiciones_filtro_incluye_codigo_rechazo_y_rango_de_fechas():
+    filtros = FiltrosTransacciones(
+        codigo_rechazo=CodigoRechazo.R03,
+        desde=date(2026, 11, 20),
+        hasta=date(2026, 11, 21),
+    )
+
+    condiciones = condiciones_filtro(filtros)
+
+    assert len(condiciones) == 3
+    sql = " AND ".join(str(c.compile(compile_kwargs={"literal_binds": True})) for c in condiciones)
+    assert "transaccion.codigo_rechazo = 'R03'" in sql
+    assert "transaccion.fecha_hora >= '2026-11-20 00:00:00'" in sql
+    assert "transaccion.fecha_hora < '2026-11-22 00:00:00'" in sql

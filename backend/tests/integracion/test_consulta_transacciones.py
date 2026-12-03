@@ -183,6 +183,83 @@ async def test_filtra_por_estatus_tipo_sistema_y_combinados(cliente, motor):
     assert [x["folio_operacion"] for x in r_combinado.json()["transacciones"]] == ["OP-2026-000002"]
 
 
+async def test_filtra_por_codigo_rechazo_y_combinado(cliente, motor):
+    await sembrar_transacciones(
+        motor,
+        [
+            fila_transaccion(
+                "OP-2026-000001",
+                datetime(2026, 11, 20, 9, 0, 0),
+                sistema="RES",
+                estatus="APROBADA",
+            ),
+            fila_transaccion(
+                "OP-2026-000002",
+                datetime(2026, 11, 20, 10, 0, 0),
+                sistema="SPA",
+                estatus="RECHAZADA",
+                codigo_rechazo="R03",
+            ),
+            fila_transaccion(
+                "OP-2026-000003",
+                datetime(2026, 11, 20, 11, 0, 0),
+                sistema="RES",
+                estatus="RECHAZADA",
+                codigo_rechazo="R03",
+            ),
+            fila_transaccion(
+                "OP-2026-000004",
+                datetime(2026, 11, 20, 12, 0, 0),
+                sistema="SPA",
+                estatus="RECHAZADA",
+                codigo_rechazo="R01",
+            ),
+        ],
+    )
+
+    solo_r03 = await cliente.get(URL, params={"codigo_rechazo": "R03"})
+    combinado = await cliente.get(
+        URL, params={"codigo_rechazo": "R03", "sistema_solicitante": "SPA", "estatus": "RECHAZADA"}
+    )
+
+    assert [x["folio_operacion"] for x in solo_r03.json()["transacciones"]] == [
+        "OP-2026-000003",
+        "OP-2026-000002",
+    ]
+    assert [x["folio_operacion"] for x in combinado.json()["transacciones"]] == ["OP-2026-000002"]
+
+
+async def test_filtra_por_rango_de_fechas_en_bordes_del_dia(cliente, motor):
+    await sembrar_transacciones(
+        motor,
+        [
+            fila_transaccion("OP-2026-000001", datetime(2026, 11, 19, 23, 59, 59)),
+            fila_transaccion("OP-2026-000002", datetime(2026, 11, 20, 0, 0, 0)),
+            fila_transaccion("OP-2026-000003", datetime(2026, 11, 21, 23, 59, 59)),
+            fila_transaccion("OP-2026-000004", datetime(2026, 11, 22, 0, 0, 0)),
+        ],
+    )
+
+    desde_solo = await cliente.get(URL, params={"desde": "2026-11-20"})
+    hasta_solo = await cliente.get(URL, params={"hasta": "2026-11-21"})
+    rango = await cliente.get(URL, params={"desde": "2026-11-20", "hasta": "2026-11-21"})
+
+    assert [x["folio_operacion"] for x in desde_solo.json()["transacciones"]] == [
+        "OP-2026-000004",
+        "OP-2026-000003",
+        "OP-2026-000002",
+    ]
+    assert [x["folio_operacion"] for x in hasta_solo.json()["transacciones"]] == [
+        "OP-2026-000003",
+        "OP-2026-000002",
+        "OP-2026-000001",
+    ]
+    assert [x["folio_operacion"] for x in rango.json()["transacciones"]] == [
+        "OP-2026-000003",
+        "OP-2026-000002",
+    ]
+
+
 async def test_paginacion_y_total_consistente(cliente, motor):
     filas = [
         fila_transaccion(f"OP-2026-00000{i}", datetime(2026, 11, 20, 10, i, 0)) for i in range(1, 6)
@@ -213,6 +290,10 @@ async def test_paginacion_y_total_consistente(cliente, motor):
         {"estatus": "PENDIENTE"},
         {"tipo_operacion": "PAGO"},
         {"sistema_solicitante": "XXX"},
+        {"codigo_rechazo": "R99"},
+        {"desde": "no-es-fecha"},
+        {"hasta": "2026-13-40"},
+        {"desde": "2026-11-25", "hasta": "2026-11-20"},
     ],
 )
 async def test_parametros_invalidos_responden_422(cliente, params):
