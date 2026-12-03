@@ -1,15 +1,14 @@
 # Próximamente
 
-Esto viene en la siguiente fase del proyecto, en coordinación con los demás equipos. Todavía no está disponible y los detalles pueden cambiar: no programes contra esto aún.
+Esto viene en los siguientes ciclos de la fase 3 del proyecto, en coordinación con los demás equipos. Todavía no está disponible y los detalles pueden cambiar: no programes contra esto aún.
 
-## Consulta de transacciones
+!!! info "Ya disponible"
+    La [consulta de transacciones y la bitácora web](consulta.md) ya están publicadas en [`/`](https://banco-smr.kodicx.dev/).
 
-Para buscar un comprobante por su `folio_operacion` o listar las transacciones con filtros (estatus, tipo de operación y sistema). Te va a servir para conciliar tus pagos con los del Banco.
+## Autenticación y roles
 
-## Bitácora de transacciones
+Hoy cualquiera que conozca la URL puede mandar solicitudes. Se va a agregar autenticación para que la interfaz web cuente con inicio de sesión por roles y cada sistema opere con su propia clave en `POST /api/transacciones`. Cuando llegue, te avisaremos con tiempo y actualizaremos esta guía y los ejemplos.
 
-Una página web de solo lectura con todas las transacciones del Banco: búsqueda por folio, cuenta o concepto, filtros, y la opción de copiar los resultados como CSV.
+## Vistas adicionales de operación
 
-## Autenticación
-
-Hoy cualquiera que conozca la URL puede mandar solicitudes. Se va a agregar autenticación para que cada sistema solo pueda operar con su propia clave. Cuando llegue, te avisaremos con tiempo y actualizaremos esta guía y los ejemplos.
+Consultas de cuentas y saldos, resumen general del servicio y gestión de clientes/cuentas para administración interna del Banco.

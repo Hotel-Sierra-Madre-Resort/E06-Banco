@@ -66,6 +66,7 @@ nav:
       - Códigos R01–R06: errores/rechazos.md
       - Errores HTTP: errores/http.md
   - Folios, idempotencia y reintentos: folios.md
+  - Consulta y bitácora: consulta.md
   - Ejemplos de implementación:
       - curl: ejemplos/curl.md
       - Python: ejemplos/python.md

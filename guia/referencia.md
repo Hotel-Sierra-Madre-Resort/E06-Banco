@@ -4,7 +4,11 @@
 
 | | |
 |---|---|
-| Endpoint | `POST https://banco-smr.kodicx.dev/api/transacciones` |
+| Procesar transacción | `POST https://banco-smr.kodicx.dev/api/transacciones` |
+| Listar transacciones | `GET https://banco-smr.kodicx.dev/api/transacciones` |
+| Detalle de transacción | `GET https://banco-smr.kodicx.dev/api/transacciones/{folio_operacion}` |
+| Estado del servicio | `GET https://banco-smr.kodicx.dev/api/salud` |
+| Bitácora web (IG 6.1) | [`https://banco-smr.kodicx.dev/`](https://banco-smr.kodicx.dev/) |
 | Contrato interactivo (Swagger) | [`/docs`](https://banco-smr.kodicx.dev/docs) |
 | Contrato en OpenAPI (JSON) | [`/openapi.json`](https://banco-smr.kodicx.dev/openapi.json) |
 | Colección de Postman | [Pruebas de interconectividad](pruebas.md#coleccion-de-postman) |
@@ -15,7 +19,8 @@ Puedes importar `/openapi.json` en Postman, Insomnia o un generador de clientes.
 
 | | |
 |---|---|
-| Solicitudes por IP | 10 por segundo, con ráfagas de hasta 20 |
+| Solicitudes `POST /api/transacciones` por IP | 10 por segundo, con ráfagas de hasta 20 |
+| Consultas `GET` en `/api/` por IP | 20 por segundo, con ráfagas de hasta 40 |
 | Tamaño del cuerpo | 64 KB |
 | Importe | de 0.01 a 9,999,999,999.99, 2 decimales |
 | `titular_origen` | 120 caracteres |
