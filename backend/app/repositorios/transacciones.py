@@ -73,9 +73,13 @@ def condiciones_filtro(filtros: FiltrosTransacciones) -> list[ColumnElement[bool
     if filtros.desde is not None:
         condiciones.append(Transaccion.fecha_hora >= datetime.combine(filtros.desde, time.min))
     if filtros.hasta is not None:
-        condiciones.append(
-            Transaccion.fecha_hora < datetime.combine(filtros.hasta + timedelta(days=1), time.min)
-        )
+        if filtros.hasta < date.max:
+            condiciones.append(
+                Transaccion.fecha_hora
+                < datetime.combine(filtros.hasta + timedelta(days=1), time.min)
+            )
+        else:
+            condiciones.append(Transaccion.fecha_hora <= datetime.combine(date.max, time.max))
     return condiciones
 
 

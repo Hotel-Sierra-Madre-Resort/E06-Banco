@@ -259,6 +259,10 @@ async def test_filtra_por_rango_de_fechas_en_bordes_del_dia(cliente, motor):
         "OP-2026-000002",
     ]
 
+    limite_max = await cliente.get(URL, params={"hasta": "9999-12-31"})
+    assert limite_max.status_code == 200
+    assert limite_max.json()["total"] == 4
+
 
 async def test_paginacion_y_total_consistente(cliente, motor):
     filas = [

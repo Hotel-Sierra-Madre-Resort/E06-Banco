@@ -6,13 +6,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.transacciones import SERVICIO_NO_DISPONIBLE
 from app.bd import obtener_sesion
-from app.esquemas import Error, EstadoSalud
+from app.esquemas import SERVICIO_NO_DISPONIBLE, Error, EstadoSalud
 
 router = APIRouter(prefix="/api/salud", tags=["Sistema"])
 
 logger = logging.getLogger(__name__)
+SIN_CACHE = {"Cache-Control": "no-store"}
 
 
 @router.get(
@@ -29,10 +29,12 @@ logger = logging.getLogger(__name__)
 )
 async def consultar_salud(
     sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
-) -> EstadoSalud | JSONResponse:
+) -> JSONResponse:
     try:
         await sesion.execute(text("SELECT 1"))
     except Exception:
         logger.exception("Fallo en verificación de salud contra la base de datos")
-        return JSONResponse(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
-    return EstadoSalud(estatus="ok", base_de_datos="ok")
+        return JSONResponse(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503, headers=SIN_CACHE)
+    return JSONResponse(
+        EstadoSalud(estatus="ok", base_de_datos="ok").model_dump(), headers=SIN_CACHE
+    )

@@ -66,3 +66,11 @@ def test_condiciones_filtro_incluye_codigo_rechazo_y_rango_de_fechas():
     assert "transaccion.codigo_rechazo = 'R03'" in sql
     assert "transaccion.fecha_hora >= '2026-11-20 00:00:00'" in sql
     assert "transaccion.fecha_hora < '2026-11-22 00:00:00'" in sql
+
+
+def test_condiciones_filtro_acepta_date_max_sin_desbordar():
+    condiciones = condiciones_filtro(FiltrosTransacciones(hasta=date.max))
+
+    assert len(condiciones) == 1
+    sql = str(condiciones[0].compile(compile_kwargs={"literal_binds": True}))
+    assert "transaccion.fecha_hora <= '9999-12-31 23:59:59.999999'" in sql

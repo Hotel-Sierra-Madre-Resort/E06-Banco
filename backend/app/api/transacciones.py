@@ -12,6 +12,7 @@ from app.bd import obtener_sesion
 from app.dominio import CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
 from app.esquemas import (
     CUERPO_SOLTRANSF,
+    SERVICIO_NO_DISPONIBLE,
     DetalleTransaccion,
     EdoTransf,
     Error,
@@ -31,10 +32,6 @@ logger = logging.getLogger(__name__)
 
 JSON_INVALIDO = Error(
     error="JSON_INVALIDO", mensaje="El cuerpo de la solicitud no es un objeto JSON válido."
-)
-SERVICIO_NO_DISPONIBLE = Error(
-    error="SERVICIO_NO_DISPONIBLE",
-    mensaje="El servicio no está disponible; intente de nuevo más tarde.",
 )
 TRANSACCION_NO_ENCONTRADA = Error(
     error="TRANSACCION_NO_ENCONTRADA",
