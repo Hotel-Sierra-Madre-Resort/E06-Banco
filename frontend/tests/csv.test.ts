@@ -29,6 +29,8 @@ describe("utilidades CSV", () => {
   const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
   afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     if (descriptorClipboardOriginal) {
       Object.defineProperty(navigator, "clipboard", descriptorClipboardOriginal);
@@ -115,11 +117,49 @@ describe("utilidades CSV", () => {
     expect(csv).toContain("'+cmd|' /C calc'!A0");
     expect(csv).toContain("'-100+200");
     expect(csv).toContain("'@HYPERLINK()");
-    expect(csv).toContain("'\tTAB");
+    expect(csv).toContain(",, TAB");
+    expect(csv).not.toContain("\t");
     expect(csv).toContain('"\'\rCR"');
     expect(csv).toContain("' =1+1");
     expect(csv).toContain("'  +SUM(A1)");
     expect(csv).toContain('"\'\n=1+1"');
+  });
+
+  it("no deja fórmulas sueltas tras un tabulador o un punto y coma a mitad de celda", () => {
+    const csv = generarCsvTransacciones([
+      crearResumen({ concepto: "x\t=1+1" }),
+      crearResumen({ folio_operacion: "OP-2026-000102", concepto: "x;=1+1" }),
+      crearResumen({ folio_operacion: "OP-2026-000103", concepto: "x;  @SUM(1)" }),
+    ]);
+    const [, tabulador, puntoYComa, arroba] = csv.split("\r\n");
+
+    expect(tabulador?.endsWith(",x =1+1")).toBe(true);
+    expect(puntoYComa?.endsWith(',"x;=1+1"')).toBe(true);
+    expect(arroba?.endsWith(',"x;  @SUM(1)"')).toBe(true);
+  });
+
+  it("exporta los importes negativos como número, sin prefijo de texto", () => {
+    const csv = generarCsvTransacciones([crearResumen({ importe: -5 })]);
+
+    expect(csv.split("\r\n")[1]).toContain(",-5.00,");
+  });
+
+  it("retira el enlace temporal aunque el clic de descarga falle", () => {
+    vi.useFakeTimers();
+    const revocar = vi.fn();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: () => "blob:prueba",
+      revokeObjectURL: revocar,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+
+    expect(() => descargadorCsv.guardar("a,b", "x.csv")).toThrow("bloqueado");
+    expect(document.querySelector('a[download="x.csv"]')).toBeNull();
+    vi.advanceTimersByTime(1000);
+    expect(revocar).toHaveBeenCalledWith("blob:prueba");
   });
 
   it("copia al portapapeles con navigator.clipboard y propaga error si falla", async () => {

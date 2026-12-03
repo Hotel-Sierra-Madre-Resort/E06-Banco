@@ -31,6 +31,8 @@ function respuestaJson(cuerpo: unknown, status = 200): Response {
   });
 }
 
+let wrapperActivo: { unmount: () => void } | null = null;
+
 async function montarConRuta(rutaInicial = "/") {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -39,7 +41,16 @@ async function montarConRuta(rutaInicial = "/") {
   await router.push(rutaInicial);
   await router.isReady();
   const wrapper = mount(BitacoraVista, { global: { plugins: [router] } });
+  wrapperActivo = wrapper;
   return { wrapper, router };
+}
+
+function listadoDeUno(transaccion: ResumenTransaccion = crearTransaccion()): ListadoTransacciones {
+  return { total: 1, limite: 100, desplazamiento: 0, transacciones: [transaccion] };
+}
+
+function llamadasSalud(fetchMock: { mock: { calls: unknown[][] } }): number {
+  return fetchMock.mock.calls.filter((call) => String(call[0]) === "/api/salud").length;
 }
 
 function llamadasTransacciones(fetchMock: { mock: { calls: unknown[][] } }): string[] {
@@ -57,6 +68,9 @@ describe("BitacoraVista (IG 6.1)", () => {
   });
 
   afterEach(() => {
+    wrapperActivo?.unmount();
+    wrapperActivo = null;
+    expect(document.body.style.overflow).toBe("");
     vi.useRealTimers();
     vi.restoreAllMocks();
     if (descriptorClipboardOriginal) {
@@ -515,7 +529,7 @@ describe("BitacoraVista (IG 6.1)", () => {
     );
   });
 
-  it("muestra Mostrando 0 cuando la página solicitada excede el total y cancela debounce al navegar", async () => {
+  it("salta a la última página válida cuando la solicitada excede el total y cancela debounce al navegar", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       const texto = String(url);
       if (texto === "/api/salud") {
@@ -540,9 +554,11 @@ describe("BitacoraVista (IG 6.1)", () => {
     const { wrapper, router } = await montarConRuta("/?pagina=5");
     await flushPromises();
 
+    expect(router.currentRoute.value.query.pagina).toBeUndefined();
     expect(wrapper.get('[data-testid="resumen-paginacion"]').text()).toBe(
-      "Mostrando 0 de 10 (página 5 de 1)",
+      "Mostrando 1–1 de 1 (página 1 de 1)",
     );
+    expect(wrapper.text()).not.toContain("Aún no hay transacciones registradas");
 
     await wrapper.get('input[data-testid="filtro-q"]').setValue("Temporal");
     await router.replace({ query: { estatus: "APROBADA" } });
@@ -552,7 +568,329 @@ describe("BitacoraVista (IG 6.1)", () => {
 
     expect(llamadasTransacciones(fetchMock)).toEqual([
       "/api/transacciones?limite=100&desplazamiento=400",
+      "/api/transacciones?limite=100&desplazamiento=0",
       "/api/transacciones?estatus=APROBADA&limite=100&desplazamiento=0",
     ]);
+  });
+
+  it("con Auto 15s también reverifica la salud y refleja la caída de la base", async () => {
+    let saludOk = true;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url) === "/api/salud") {
+        return saludOk
+          ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+          : respuestaJson({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "BD caída" }, 503);
+      }
+      return respuestaJson(listadoDeUno());
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="estado-salud"]').text()).toContain("En línea");
+
+    await wrapper.get('button[data-testid="boton-auto-refresco"]').trigger("click");
+    saludOk = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    await flushPromises();
+
+    expect(llamadasSalud(fetchMock)).toBe(2);
+    expect(wrapper.get('[data-testid="estado-salud"]').text()).toContain("Sin conexión");
+  });
+
+  it("al apagar Auto 15s deja de consultar", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson(listadoDeUno()),
+    );
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    const btnAuto = wrapper.get('button[data-testid="boton-auto-refresco"]');
+    await btnAuto.trigger("click");
+    await btnAuto.trigger("click");
+
+    await vi.advanceTimersByTimeAsync(45_000);
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock)).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("Auto 15s omite el ciclo si hay una carga en curso o una búsqueda pendiente", async () => {
+    let colgar = false;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+      if (String(url) === "/api/salud") {
+        return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      }
+      if (colgar) return new Promise<Response>(() => {});
+      return Promise.resolve(respuestaJson(listadoDeUno()));
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    await wrapper.get('button[data-testid="boton-auto-refresco"]').trigger("click");
+
+    await vi.advanceTimersByTimeAsync(14_900);
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("a");
+    await vi.advanceTimersByTimeAsync(100);
+    await flushPromises();
+    expect(llamadasTransacciones(fetchMock)).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(200);
+    await flushPromises();
+    expect(llamadasTransacciones(fetchMock)).toHaveLength(2);
+
+    colgar = true;
+    await wrapper.get('select[data-testid="filtro-estatus"]').setValue("APROBADA");
+    await flushPromises();
+    expect(llamadasTransacciones(fetchMock)).toHaveLength(3);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await flushPromises();
+    expect(llamadasTransacciones(fetchMock)).toHaveLength(3);
+  });
+
+  it("al desmontar cancela la carga en vuelo, el auto-refresco y la búsqueda pendiente", async () => {
+    let senalPendiente: AbortSignal | undefined;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      if (String(url) === "/api/salud") {
+        return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      }
+      if (llamadasTransacciones(fetchMock).length === 2) {
+        senalPendiente = init?.signal as AbortSignal;
+        return new Promise<Response>(() => {});
+      }
+      return Promise.resolve(respuestaJson(listadoDeUno()));
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    await wrapper.get('button[data-testid="boton-auto-refresco"]').trigger("click");
+    await wrapper.get('select[data-testid="filtro-estatus"]').setValue("APROBADA");
+    await wrapper.get('input[data-testid="filtro-q"]').setValue("pendiente");
+
+    wrapper.unmount();
+    wrapperActivo = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(senalPendiente?.aborted).toBe(true);
+    expect(llamadasTransacciones(fetchMock)).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("agrupa en una sola petición lo que se escribe dentro del debounce", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson(listadoDeUno()),
+    );
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    const input = wrapper.get('input[data-testid="filtro-q"]');
+    await input.setValue("a");
+    vi.advanceTimersByTime(200);
+    await input.setValue("ab");
+    vi.advanceTimersByTime(200);
+    await input.setValue("abc");
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock)).toEqual([
+      "/api/transacciones?limite=100&desplazamiento=0",
+      "/api/transacciones?q=abc&limite=100&desplazamiento=0",
+    ]);
+  });
+
+  it("al invertir el rango de fechas limpia el extremo opuesto", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson(listadoDeUno()),
+    );
+
+    const { wrapper, router } = await montarConRuta("/?desde=2026-11-10&hasta=2026-11-20");
+    await flushPromises();
+
+    await wrapper.get('input[data-testid="filtro-hasta"]').setValue("2026-11-05");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ hasta: "2026-11-05" });
+
+    await wrapper.get('input[data-testid="filtro-desde"]').setValue("2026-11-08");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ desde: "2026-11-08" });
+    expect(llamadasTransacciones(fetchMock).at(-1)).toBe(
+      "/api/transacciones?desde=2026-11-08&limite=100&desplazamiento=0",
+    );
+  });
+
+  it("descarta una respuesta vieja que llega después de la nueva", async () => {
+    const resolvedores: ((respuesta: Response) => void)[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+      if (String(url) === "/api/salud") {
+        return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      }
+      return new Promise((resolve) => resolvedores.push(resolve));
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    await wrapper.get('select[data-testid="filtro-estatus"]').setValue("APROBADA");
+    await flushPromises();
+
+    resolvedores[1]?.(
+      respuestaJson(listadoDeUno(crearTransaccion({ folio_operacion: "OP-2026-000002" }))),
+    );
+    await flushPromises();
+    resolvedores[0]?.(
+      respuestaJson(listadoDeUno(crearTransaccion({ folio_operacion: "OP-2026-000001" }))),
+    );
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("OP-2026-000002");
+    expect(wrapper.text()).not.toContain("OP-2026-000001");
+  });
+
+  it("avisa cuando falla copiar, descargar o exportar", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson(listadoDeUno()),
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denegado")) },
+      configurable: true,
+    });
+    vi.spyOn(descargadorCsv, "guardar").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+    vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    const mensajeError = () => wrapper.get('[data-testid="error-exportacion"]').text();
+
+    await wrapper.get('button[data-testid="boton-copiar-csv"]').trigger("click");
+    await flushPromises();
+    expect(mensajeError()).toBe("No se pudo copiar al portapapeles.");
+
+    await wrapper.get('button[data-testid="boton-descargar-csv"]').trigger("click");
+    await flushPromises();
+    expect(mensajeError()).toBe("No se pudo descargar el archivo CSV.");
+
+    await wrapper.get('button[data-testid="boton-exportar-pdf"]').trigger("click");
+    await flushPromises();
+    expect(mensajeError()).toBe("No se pudo generar el PDF del listado.");
+  });
+
+  it("ante un error de red muestra el aviso y Reintentar vuelve a consultar", async () => {
+    let caido = true;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (caido) throw new TypeError("Failed to fetch");
+      return String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson(listadoDeUno());
+    });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "No se pudo conectar con el servicio del Banco.",
+    );
+    expect(wrapper.get('[data-testid="estado-salud"]').text()).toContain("Sin conexión");
+
+    caido = false;
+    await wrapper.get('button[data-testid="boton-reintentar"]').trigger("click");
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock)).toHaveLength(2);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="estado-salud"]').text()).toContain("En línea");
+  });
+
+  it("abrir o cambiar solo el folio no vuelve a pedir el listado", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const texto = String(url);
+      if (texto === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (texto.startsWith("/api/transacciones/")) {
+        return respuestaJson({ error: "TRANSACCION_NO_ENCONTRADA", mensaje: "No existe." }, 404);
+      }
+      return respuestaJson(listadoDeUno());
+    });
+
+    const { router } = await montarConRuta();
+    await flushPromises();
+    await router.replace({ query: { folio: "OP-2026-000101" } });
+    await flushPromises();
+    await router.replace({ query: { folio: "OP-2026-000102" } });
+    await flushPromises();
+    await router.replace({ query: {} });
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock).filter((u) => u.includes("?"))).toHaveLength(1);
+  });
+
+  it("Anterior regresa una página y quita el parámetro al llegar a la primera", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson({ ...listadoDeUno(), total: 120, limite: 25 }),
+    );
+
+    const { wrapper, router } = await montarConRuta("/?limite=25&pagina=3");
+    await flushPromises();
+
+    await wrapper.get('button[data-testid="paginacion-anterior"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.pagina).toBe("2");
+
+    await wrapper.get('button[data-testid="paginacion-anterior"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.pagina).toBeUndefined();
+    expect(llamadasTransacciones(fetchMock).at(-1)).toBe(
+      "/api/transacciones?limite=25&desplazamiento=0",
+    );
+  });
+
+  it("marca solo la fila copiada, lo anuncia y retira el aviso a los 1.5 s", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson({
+            total: 2,
+            limite: 100,
+            desplazamiento: 0,
+            transacciones: [
+              crearTransaccion(),
+              crearTransaccion({ folio_operacion: "OP-2026-000102" }),
+            ],
+          }),
+    );
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("x"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    const aviso = () => wrapper.get('[data-testid="aviso-copia-folio"]').text();
+    const icono = (folio: string) =>
+      wrapper.get(`button[data-testid="copiar-folio-${folio}"] svg`).classes();
+
+    await wrapper.get('button[data-testid="copiar-folio-OP-2026-000101"]').trigger("click");
+    await flushPromises();
+    expect(aviso()).toBe("Folio OP-2026-000101 copiado");
+    expect(icono("OP-2026-000101")).toContain("text-success");
+    expect(icono("OP-2026-000102")).not.toContain("text-success");
+
+    vi.advanceTimersByTime(1500);
+    await flushPromises();
+    expect(aviso()).toBe("");
+
+    await wrapper.get('button[data-testid="copiar-folio-OP-2026-000102"]').trigger("click");
+    await flushPromises();
+    expect(aviso()).toBe("No se pudo copiar el folio OP-2026-000102");
+    expect(icono("OP-2026-000102")).toContain("text-destructive");
   });
 });
