@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { Check, Copy, Download, FileDown, Lock, RefreshCw } from "lucide-vue-next";
-import { computed, nextTick, onScopeDispose, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 
 import FiltrosBitacora from "@/components/bitacora/FiltrosBitacora.vue";
 import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
 import TablaTransacciones from "@/components/bitacora/TablaTransacciones.vue";
-import { usarSalud } from "@/composables/usarSalud";
+import { usarPortapapeles } from "@/composables/usarPortapapeles";
+import { usarSalud, type EstadoSaludServicio } from "@/composables/usarSalud";
 import { usarTransacciones } from "@/composables/usarTransacciones";
-import {
-  copiarAlPortapapeles,
-  descargarCsvTransacciones,
-  generarCsvTransacciones,
-} from "@/lib/csv";
+import { descargarCsvTransacciones, generarCsvTransacciones } from "@/lib/csv";
 import { formatearHoraActualizacion } from "@/lib/formato";
+
+const ESTADOS_SALUD: Record<EstadoSaludServicio, { etiqueta: string; clasePunto: string }> = {
+  en_linea: { etiqueta: "En línea", clasePunto: "bg-success" },
+  degradado: { etiqueta: "Sin conexión", clasePunto: "bg-destructive" },
+  verificando: { etiqueta: "Verificando…", clasePunto: "bg-muted-foreground animate-pulse" },
+};
 
 const { estadoSalud, verificarSalud } = usarSalud();
 
@@ -48,35 +51,17 @@ const {
   alternarAutoRefresco,
 } = usarTransacciones();
 
-const csvCopiado = ref(false);
+const { copiado: csvCopiado, copiar: copiarCsv } = usarPortapapeles(2000);
 const errorExportacion = ref<string | null>(null);
 let disparadorPrevio: HTMLElement | null = null;
-let temporizadorCopiado: ReturnType<typeof setTimeout> | null = null;
 
-const etiquetaSalud = computed(() => {
-  if (estadoSalud.value === "en_linea") return "En línea";
-  if (estadoSalud.value === "degradado") return "Sin conexión";
-  return "Verificando…";
-});
-
-const clasePuntoSalud = computed(() => {
-  if (estadoSalud.value === "en_linea") return "bg-success";
-  if (estadoSalud.value === "degradado") return "bg-destructive";
-  return "bg-muted-foreground animate-pulse";
-});
+const indicadorSalud = computed(() => ESTADOS_SALUD[estadoSalud.value]);
 
 const textoActualizacion = computed(() =>
   ultimaActualizacion.value
     ? `Actualizado ${formatearHoraActualizacion(ultimaActualizacion.value)}`
     : "",
 );
-
-function limpiarTemporizadorCopiado(): void {
-  if (temporizadorCopiado !== null) {
-    clearTimeout(temporizadorCopiado);
-    temporizadorCopiado = null;
-  }
-}
 
 async function manejarActualizarTodo(): Promise<void> {
   await Promise.all([recargar(), verificarSalud()]);
@@ -86,16 +71,7 @@ async function manejarCopiarCsv(): Promise<void> {
   if (transacciones.value.length === 0) return;
 
   errorExportacion.value = null;
-  try {
-    await copiarAlPortapapeles(generarCsvTransacciones(transacciones.value));
-    csvCopiado.value = true;
-    limpiarTemporizadorCopiado();
-    temporizadorCopiado = setTimeout(() => {
-      csvCopiado.value = false;
-      temporizadorCopiado = null;
-    }, 2000);
-  } catch {
-    csvCopiado.value = false;
+  if (!(await copiarCsv(generarCsvTransacciones(transacciones.value)))) {
     errorExportacion.value = "No se pudo copiar al portapapeles.";
   }
 }
@@ -138,10 +114,6 @@ async function manejarCerrarModal(): Promise<void> {
     elemento.focus();
   }
 }
-
-onScopeDispose(() => {
-  limpiarTemporizadorCopiado();
-});
 </script>
 
 <template>
@@ -159,8 +131,11 @@ onScopeDispose(() => {
           data-testid="estado-salud"
           class="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground"
         >
-          <span :class="['h-2 w-2 rounded-full', clasePuntoSalud]" aria-hidden="true" />
-          <span>{{ etiquetaSalud }}</span>
+          <span
+            :class="['h-2 w-2 rounded-full', indicadorSalud.clasePunto]"
+            aria-hidden="true"
+          />
+          <span>{{ indicadorSalud.etiqueta }}</span>
         </div>
       </div>
 

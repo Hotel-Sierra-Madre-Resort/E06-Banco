@@ -15,6 +15,7 @@ import {
   TAMANOS_PAGINA,
   claveConsultaListado,
   construirQueryDesdeEstado,
+  crearFiltrosVacios,
   fechaIsoValida,
   leerEstadoDesdeQuery,
   serializarQueryCanonica,
@@ -57,15 +58,8 @@ export function usarTransacciones() {
   let temporizadorBusqueda: ReturnType<typeof setTimeout> | null = null;
   let temporizadorAutoRefresco: ReturnType<typeof setInterval> | null = null;
 
-  const hayFiltrosActivos = computed(
-    () =>
-      filtros.q.trim() !== "" ||
-      filtros.estatus !== "" ||
-      filtros.codigo_rechazo !== "" ||
-      filtros.tipo_operacion !== "" ||
-      filtros.sistema_solicitante !== "" ||
-      filtros.desde !== "" ||
-      filtros.hasta !== "",
+  const hayFiltrosActivos = computed(() =>
+    Object.values(filtros).some((valor) => valor.trim() !== ""),
   );
 
   const paginaActual = computed(() => Math.floor(desplazamiento.value / limite.value) + 1);
@@ -118,13 +112,7 @@ export function usarTransacciones() {
     try {
       const resultado = await listarTransacciones(
         {
-          q: filtros.q,
-          estatus: filtros.estatus,
-          codigo_rechazo: filtros.codigo_rechazo,
-          tipo_operacion: filtros.tipo_operacion,
-          sistema_solicitante: filtros.sistema_solicitante,
-          desde: filtros.desde,
-          hasta: filtros.hasta,
+          ...filtros,
           limite: limite.value,
           desplazamiento: desplazamiento.value,
         },
@@ -152,14 +140,20 @@ export function usarTransacciones() {
     }
   }
 
+  function aplicarYRecargar(reiniciarPagina = false): void {
+    if (reiniciarPagina) {
+      desplazamiento.value = 0;
+    }
+    sincronizarUrl();
+    void cargar();
+  }
+
   function actualizarBusqueda(valor: string): void {
     filtros.q = valor;
     cancelarTemporizador();
     temporizadorBusqueda = setTimeout(() => {
       temporizadorBusqueda = null;
-      desplazamiento.value = 0;
-      sincronizarUrl();
-      void cargar();
+      aplicarYRecargar(true);
     }, DEBOUNCE_BUSQUEDA_MS);
   }
 
@@ -183,9 +177,7 @@ export function usarTransacciones() {
       filtros.desde = "";
     }
     cancelarTemporizador();
-    desplazamiento.value = 0;
-    sincronizarUrl();
-    void cargar();
+    aplicarYRecargar(true);
   }
 
   function actualizarEstatus(valor: Estatus | ""): void {
@@ -215,37 +207,25 @@ export function usarTransacciones() {
   function actualizarLimite(nuevoLimite: TamanoPagina): void {
     if (limite.value === nuevoLimite) return;
     limite.value = nuevoLimite;
-    desplazamiento.value = 0;
-    sincronizarUrl();
-    void cargar();
+    aplicarYRecargar(true);
   }
 
   function limpiarFiltros(): void {
     cancelarTemporizador();
-    filtros.q = "";
-    filtros.estatus = "";
-    filtros.codigo_rechazo = "";
-    filtros.tipo_operacion = "";
-    filtros.sistema_solicitante = "";
-    filtros.desde = "";
-    filtros.hasta = "";
-    desplazamiento.value = 0;
-    sincronizarUrl();
-    void cargar();
+    Object.assign(filtros, crearFiltrosVacios());
+    aplicarYRecargar(true);
   }
 
   function irPaginaAnterior(): void {
     if (!hayPaginaAnterior.value) return;
     desplazamiento.value = Math.max(0, desplazamiento.value - limite.value);
-    sincronizarUrl();
-    void cargar();
+    aplicarYRecargar();
   }
 
   function irPaginaSiguiente(): void {
     if (!hayPaginaSiguiente.value) return;
     desplazamiento.value += limite.value;
-    sincronizarUrl();
-    void cargar();
+    aplicarYRecargar();
   }
 
   function seleccionarFolioUrl(folio: string | null): void {
@@ -255,18 +235,18 @@ export function usarTransacciones() {
 
   function alternarAutoRefresco(): void {
     autoRefresco.value = !autoRefresco.value;
-    if (autoRefresco.value) {
+    if (!autoRefresco.value) {
       detenerIntervaloAutoRefresco();
-      temporizadorAutoRefresco = setInterval(() => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-          return;
-        }
-        if (cargando.value) return;
-        void cargar();
-      }, INTERVALO_AUTO_REFRESCO_MS);
-    } else {
-      detenerIntervaloAutoRefresco();
+      return;
     }
+    detenerIntervaloAutoRefresco();
+    temporizadorAutoRefresco = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (cargando.value) return;
+      void cargar();
+    }, INTERVALO_AUTO_REFRESCO_MS);
   }
 
   if (route) {

@@ -35,6 +35,18 @@ export interface EstadoBitacoraUrl {
   folio: string | null;
 }
 
+export function crearFiltrosVacios(): EstadoFiltrosBitacora {
+  return {
+    q: "",
+    estatus: "",
+    codigo_rechazo: "",
+    tipo_operacion: "",
+    sistema_solicitante: "",
+    desde: "",
+    hasta: "",
+  };
+}
+
 function primerValor(valor: LocationQuery[string]): string {
   if (Array.isArray(valor)) return typeof valor[0] === "string" ? valor[0] : "";
   return typeof valor === "string" ? valor : "";

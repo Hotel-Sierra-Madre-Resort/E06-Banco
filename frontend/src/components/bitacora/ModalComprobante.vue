@@ -9,7 +9,7 @@ import {
 } from "@/api/transacciones";
 import FormatoFR0603 from "@/components/bitacora/FormatoFR0603.vue";
 import FormatoFR0604 from "@/components/bitacora/FormatoFR0604.vue";
-import { copiarAlPortapapeles } from "@/lib/csv";
+import { usarPortapapeles } from "@/composables/usarPortapapeles";
 import { etiquetaTipoMovimiento, formatearImporte } from "@/lib/formato";
 
 type PestanaFormato = "FR06-04" | "FR06-03";
@@ -31,13 +31,16 @@ const detalle = ref<DetalleTransaccion | null>(null);
 const cargando = ref(false);
 const error = ref<string | null>(null);
 const errorPdf = ref<string | null>(null);
-const folioCopiado = ref(false);
+const {
+  copiado: folioCopiado,
+  copiar: copiarTextoFolio,
+  reiniciar: reiniciarCopiaFolio,
+} = usarPortapapeles(1500);
 const pestanaActiva = ref<PestanaFormato>("FR06-04");
 const botonCerrarRef = ref<HTMLButtonElement | null>(null);
 const dialogoRef = ref<HTMLElement | null>(null);
 
 let controladorActivo: AbortController | null = null;
-let temporizadorCopia: ReturnType<typeof setTimeout> | null = null;
 let overflowPrevio: string | null = null;
 let scrollBloqueado = false;
 
@@ -129,26 +132,9 @@ function manejarTeclado(evento: KeyboardEvent): void {
   }
 }
 
-function limpiarTemporizadorCopia(): void {
-  if (temporizadorCopia !== null) {
-    clearTimeout(temporizadorCopia);
-    temporizadorCopia = null;
-  }
-}
-
 async function manejarCopiarFolio(): Promise<void> {
   if (!props.folioOperacion) return;
-  try {
-    await copiarAlPortapapeles(props.folioOperacion);
-    folioCopiado.value = true;
-    limpiarTemporizadorCopia();
-    temporizadorCopia = setTimeout(() => {
-      folioCopiado.value = false;
-      temporizadorCopia = null;
-    }, 1500);
-  } catch {
-    folioCopiado.value = false;
-  }
+  await copiarTextoFolio(props.folioOperacion);
 }
 
 async function manejarExportarPdf(): Promise<void> {
@@ -170,8 +156,7 @@ async function manejarExportarPdf(): Promise<void> {
 watch(
   () => props.folioOperacion,
   async (nuevoFolio, anteriorFolio) => {
-    folioCopiado.value = false;
-    limpiarTemporizadorCopia();
+    reiniciarCopiaFolio();
     if (nuevoFolio) {
       window.addEventListener("keydown", manejarTeclado);
       bloquearScrollBody();
@@ -194,7 +179,6 @@ onScopeDispose(() => {
   window.removeEventListener("keydown", manejarTeclado);
   restaurarScrollBody();
   cancelarCarga();
-  limpiarTemporizadorCopia();
 });
 </script>
 

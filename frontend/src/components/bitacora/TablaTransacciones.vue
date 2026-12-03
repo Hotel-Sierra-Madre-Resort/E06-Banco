@@ -9,11 +9,10 @@ import {
   RefreshCw,
   SearchX,
 } from "lucide-vue-next";
-import { onScopeDispose, ref } from "vue";
 
 import type { ResumenTransaccion } from "@/api/transacciones";
+import { usarPortapapeles } from "@/composables/usarPortapapeles";
 import { TAMANOS_PAGINA, type TamanoPagina } from "@/composables/usarTransacciones";
-import { copiarAlPortapapeles } from "@/lib/csv";
 import {
   etiquetaEstatus,
   etiquetaTipoOperacion,
@@ -44,33 +43,7 @@ const emit = defineEmits<{
   actualizarLimite: [limite: TamanoPagina];
 }>();
 
-const folioCopiado = ref<string | null>(null);
-let temporizadorCopia: ReturnType<typeof setTimeout> | null = null;
-
-function limpiarTemporizadorCopia(): void {
-  if (temporizadorCopia !== null) {
-    clearTimeout(temporizadorCopia);
-    temporizadorCopia = null;
-  }
-}
-
-async function manejarCopiarFolio(folio: string): Promise<void> {
-  try {
-    await copiarAlPortapapeles(folio);
-    folioCopiado.value = folio;
-    limpiarTemporizadorCopia();
-    temporizadorCopia = setTimeout(() => {
-      folioCopiado.value = null;
-      temporizadorCopia = null;
-    }, 1500);
-  } catch {
-    folioCopiado.value = null;
-  }
-}
-
-onScopeDispose(() => {
-  limpiarTemporizadorCopia();
-});
+const { copiado: folioCopiado, copiar: copiarFolio } = usarPortapapeles(1500);
 </script>
 
 <template>
@@ -172,7 +145,7 @@ onScopeDispose(() => {
                   :data-testid="`copiar-folio-${item.folio_operacion}`"
                   :aria-label="`Copiar folio ${item.folio_operacion}`"
                   class="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  @click.stop="manejarCopiarFolio(item.folio_operacion)"
+                  @click.stop="copiarFolio(item.folio_operacion, item.folio_operacion)"
                 >
                   <Check
                     v-if="folioCopiado === item.folio_operacion"
