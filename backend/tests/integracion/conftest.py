@@ -103,6 +103,19 @@ async def cliente(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
         yield cliente
 
 
+@pytest.fixture
+async def cliente_sin_bd() -> AsyncIterator[httpx.AsyncClient]:
+    sin_bd = Configuracion(
+        _env_file=None, url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas"
+    )
+    app = crear_app(sin_bd)
+    try:
+        async with cliente_que_valida_el_contrato(app) as cliente_local:
+            yield cliente_local
+    finally:
+        await app.state.motor.dispose()
+
+
 CrearCuenta = Callable[..., Awaitable[None]]
 
 

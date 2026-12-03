@@ -3,16 +3,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bd import obtener_sesion
-from app.esquemas import SERVICIO_NO_DISPONIBLE, Error, EstadoSalud
+from app.esquemas import SERVICIO_NO_DISPONIBLE, SIN_CACHE, Error, EstadoSalud
+from app.repositorios.salud import verificar_conexion
 
 router = APIRouter(prefix="/api/salud", tags=["Sistema"])
 
 logger = logging.getLogger(__name__)
-SIN_CACHE = {"Cache-Control": "no-store"}
 
 
 @router.get(
@@ -31,7 +30,7 @@ async def consultar_salud(
     sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
 ) -> JSONResponse:
     try:
-        await sesion.execute(text("SELECT 1"))
+        await verificar_conexion(sesion)
     except Exception:
         logger.exception("Fallo en verificación de salud contra la base de datos")
         return JSONResponse(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503, headers=SIN_CACHE)

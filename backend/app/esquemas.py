@@ -215,3 +215,5 @@ SERVICIO_NO_DISPONIBLE = Error(
     error="SERVICIO_NO_DISPONIBLE",
     mensaje="El servicio no está disponible; intente de nuevo más tarde.",
 )
+
+SIN_CACHE = {"Cache-Control": "no-store"}
