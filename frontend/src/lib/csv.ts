@@ -16,6 +16,7 @@ const ENCABEZADOS_CSV = [
 ];
 
 const PREFIJO_FORMULA_RE = /^(?:[\r\n]|[\s\u00A0]*[=+\-@])/;
+const FORMULA_TRAS_SALTO_RE = /(\r\n|[\r\n])(?=[^\S\r\n]*[=+\-@])/g;
 
 function sanitizarYEscaparCelda(valor: string | number | null | undefined): string {
   if (valor === null || valor === undefined) return "";
@@ -23,7 +24,8 @@ function sanitizarYEscaparCelda(valor: string | number | null | undefined): stri
 
   // Sin tabuladores, al pegar en una hoja de cálculo la celda no se parte en columnas;
   // con ';' entre comillas, tampoco al abrir el archivo en regiones que usan ';' como separador.
-  let texto = String(valor).replace(/\t/g, " ");
+  // Al pegar, cada línea de una celda multilínea puede caer en su propia fila: se neutraliza también.
+  let texto = String(valor).replace(/\t/g, " ").replace(FORMULA_TRAS_SALTO_RE, "$1'");
   if (PREFIJO_FORMULA_RE.test(texto)) {
     texto = `'${texto}`;
   }

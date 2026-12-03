@@ -29,7 +29,8 @@ describe("utilidades CSV", () => {
   const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    Reflect.deleteProperty(URL, "createObjectURL");
+    Reflect.deleteProperty(URL, "revokeObjectURL");
     vi.useRealTimers();
     vi.restoreAllMocks();
     if (descriptorClipboardOriginal) {
@@ -122,7 +123,7 @@ describe("utilidades CSV", () => {
     expect(csv).toContain('"\'\rCR"');
     expect(csv).toContain("' =1+1");
     expect(csv).toContain("'  +SUM(A1)");
-    expect(csv).toContain('"\'\n=1+1"');
+    expect(csv).toContain('"\'\n\'=1+1"');
   });
 
   it("no deja fórmulas sueltas tras un tabulador o un punto y coma a mitad de celda", () => {
@@ -138,6 +139,12 @@ describe("utilidades CSV", () => {
     expect(arroba?.endsWith(',"x;  @SUM(1)"')).toBe(true);
   });
 
+  it("neutraliza una fórmula al inicio de cualquier línea dentro de la celda", () => {
+    const csv = generarCsvTransacciones([crearResumen({ concepto: 'x\n=1+1&"\r\n @A1' })]);
+
+    expect(csv).toContain(`"x\n'=1+1&""\r\n' @A1"`);
+  });
+
   it("exporta los importes negativos como número, sin prefijo de texto", () => {
     const csv = generarCsvTransacciones([crearResumen({ importe: -5 })]);
 
@@ -147,11 +154,8 @@ describe("utilidades CSV", () => {
   it("retira el enlace temporal aunque el clic de descarga falle", () => {
     vi.useFakeTimers();
     const revocar = vi.fn();
-    vi.stubGlobal("URL", {
-      ...URL,
-      createObjectURL: () => "blob:prueba",
-      revokeObjectURL: revocar,
-    });
+    Object.defineProperty(URL, "createObjectURL", { value: () => "blob:prueba", configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revocar, configurable: true });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
       throw new Error("bloqueado");
     });

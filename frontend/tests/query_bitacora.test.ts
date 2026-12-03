@@ -283,6 +283,17 @@ describe("usarSalud", () => {
     expect(api.estadoSalud.value).toBe("en_linea");
   });
 
+  it("un 429 en la primera verificación no deja el indicador en 'verificando'", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      respuestaJson({ error: "DEMASIADAS_SOLICITUDES", mensaje: "Espere" }, 429),
+    );
+
+    const { api } = montarSalud();
+    await flushPromises();
+
+    expect(api.estadoSalud.value).toBe("en_linea");
+  });
+
   it("no vuelve a 'verificando' al reverificar un estado ya conocido", async () => {
     let resolver!: (respuesta: Response) => void;
     vi.spyOn(globalThis, "fetch")

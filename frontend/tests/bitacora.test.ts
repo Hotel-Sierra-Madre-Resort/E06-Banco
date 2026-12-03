@@ -4,8 +4,13 @@ import { createMemoryHistory, createRouter } from "vue-router";
 
 import type { ListadoTransacciones, ResumenTransaccion } from "@/api/transacciones";
 import { descargadorCsv } from "@/lib/csv";
-import { descargadorPdf } from "@/lib/pdf";
+import { descargadorPdf, exportarBitacoraPdf } from "@/lib/pdf";
 import BitacoraVista from "@/pages/BitacoraVista.vue";
+
+vi.mock("@/lib/pdf", async (importarOriginal) => {
+  const original = await importarOriginal<typeof import("@/lib/pdf")>();
+  return { ...original, exportarBitacoraPdf: vi.fn(original.exportarBitacoraPdf) };
+});
 
 function crearTransaccion(sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
   return {
@@ -750,6 +755,31 @@ describe("BitacoraVista (IG 6.1)", () => {
 
     expect(wrapper.text()).toContain("OP-2026-000002");
     expect(wrapper.text()).not.toContain("OP-2026-000001");
+  });
+
+  it("el PDF resume los filtros de la última carga, no lo que se escribe sin aplicar", async () => {
+    vi.mocked(exportarBitacoraPdf).mockClear();
+    vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/salud"
+        ? respuestaJson({ estatus: "ok", base_de_datos: "ok" })
+        : respuestaJson(listadoDeUno()),
+    );
+
+    const { wrapper } = await montarConRuta();
+    await flushPromises();
+    const busqueda = wrapper.get('input[data-testid="filtro-q"]');
+    await busqueda.setValue("hotel");
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+    await busqueda.setValue("sin aplicar");
+    await wrapper.get('button[data-testid="boton-exportar-pdf"]').trigger("click");
+    await flushPromises();
+
+    expect(exportarBitacoraPdf).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ q: "hotel" }),
+    );
   });
 
   it("avisa cuando falla copiar, descargar o exportar", async () => {

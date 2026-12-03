@@ -26,8 +26,11 @@ export function usarSalud() {
         return;
       }
       if (controladorActivo !== controlador) return;
-      // Un 429 viene del límite de tasa: el servicio responde, así que se conserva el último estado.
-      if (causa instanceof ErrorServicio && causa.estadoHttp === 429) return;
+      // Un 429 viene del límite de tasa: el servicio sí responde, así que no se marca caído.
+      if (causa instanceof ErrorServicio && causa.estadoHttp === 429) {
+        if (estadoSalud.value === "verificando") estadoSalud.value = "en_linea";
+        return;
+      }
       estadoSalud.value = "degradado";
     }
   }
