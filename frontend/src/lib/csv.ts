@@ -16,7 +16,7 @@ const ENCABEZADOS_CSV = [
 ];
 
 const PREFIJO_FORMULA_RE = /^(?:[\r\n]|[\s\u00A0]*[=+\-@])/;
-const FORMULA_TRAS_LIMITE_RE = /([\r\n;])(?=[^\S\r\n]*[=+\-@])/g;
+const FORMULA_TRAS_LIMITE_RE = /([\r\n;,])(?=(?:[^\S\r\n]|")*[=+\-@])/g;
 
 function sanitizarYEscaparCelda(valor: string | number | null | undefined): string {
   if (valor === null || valor === undefined) return "";

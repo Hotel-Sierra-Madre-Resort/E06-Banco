@@ -162,6 +162,11 @@ describe("utilidades CSV", () => {
       "x;  @SUM(1)",
       "a;+cmd|calc!A0;",
       "a;-2+3;",
+      'a;"=1+1;b',
+      'a;"+1+1;b',
+      'a;"-1+1;b',
+      'a;"@SUM(1);b',
+      'a;" =1+1;b',
       "=1+1",
       "\u00A0+1",
     ];
@@ -183,10 +188,20 @@ describe("utilidades CSV", () => {
     expect(csv).not.toContain("\t");
   });
 
-  it("neutraliza una fórmula al inicio de cualquier línea dentro de la celda", () => {
-    const csv = generarCsvTransacciones([crearResumen({ concepto: 'x\n=1+1&"\r\n @A1' })]);
+  it("neutraliza una fórmula al inicio de cualquier línea dentro de la celda o tras coma", () => {
+    const csv = generarCsvTransacciones([
+      crearResumen({ concepto: 'x\n=1+1&"\r\n @A1' }),
+      crearResumen({ folio_operacion: "OP-2026-000102", concepto: 'a\n"=1+1\nb' }),
+      crearResumen({ folio_operacion: "OP-2026-000103", concepto: 'a\r\n" +SUM(1)\nb' }),
+      crearResumen({ folio_operacion: "OP-2026-000104", concepto: "Pago\n,=1+1,x" }),
+      crearResumen({ folio_operacion: "OP-2026-000105", concepto: 'Pago\n,"=1+1,x' }),
+    ]);
 
     expect(csv).toContain(`"x\n'=1+1&""\r\n' @A1"`);
+    expect(csv).toContain(`"a\n'""=1+1\nb"`);
+    expect(csv).toContain(`"a\r\n'"" +SUM(1)\nb"`);
+    expect(csv).toContain(`"Pago\n,'=1+1,x"`);
+    expect(csv).toContain(`"Pago\n,'""=1+1,x"`);
   });
 
   it("exporta los importes negativos como número, sin prefijo de texto", () => {
@@ -230,6 +245,11 @@ describe("utilidades CSV", () => {
     });
 
     await expect(copiarAlPortapapeles("a,b")).rejects.toThrow("Permiso denegado");
+
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    await expect(copiarAlPortapapeles("a,b")).rejects.toThrow(
+      "El navegador no permite copiar al portapapeles en este contexto.",
+    );
   });
 
   it("descarga archivo CSV con BOM UTF-8 y fecha Hermosillo en el nombre", () => {
