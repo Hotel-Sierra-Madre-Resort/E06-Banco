@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import resumen, salud, transacciones
+from app.api import cuentas, resumen, salud, transacciones
 from app.bd import crear_fabrica_sesiones, crear_motor
 from app.configuracion import Configuracion, obtener_configuracion
 from app.servicios.notificacion_gee import NotificadorGEE
@@ -57,5 +57,6 @@ def crear_app(configuracion: Configuracion | None = None) -> FastAPI:
 
     app.include_router(salud.router)
     app.include_router(resumen.router)
+    app.include_router(cuentas.router)
     app.include_router(transacciones.router)
     return app

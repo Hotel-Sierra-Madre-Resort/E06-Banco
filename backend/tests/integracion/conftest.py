@@ -129,6 +129,8 @@ def crear_cuenta(motor: AsyncEngine) -> CrearCuenta:
         titular: str = "Mariana Salcido Ruiz",
         estatus: str = "ACTIVA",
         tipo_cliente: str = "GENERAL",
+        sistema: str | None = None,
+        visible_en_consultas: bool = True,
     ) -> None:
         n = next(consecutivo)
         cliente = {
@@ -148,6 +150,8 @@ def crear_cuenta(motor: AsyncEngine) -> CrearCuenta:
                     saldo=Decimal(saldo),
                     estatus=estatus,
                     fecha_apertura=date(2026, 1, 1),
+                    sistema=sistema,
+                    visible_en_consultas=visible_en_consultas,
                 )
             )
 

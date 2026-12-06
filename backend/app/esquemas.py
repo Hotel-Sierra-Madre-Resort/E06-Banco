@@ -11,7 +11,9 @@ from app.dominio import (
     ZONA_HORARIA,
     CodigoRechazo,
     Estatus,
+    EstatusCuenta,
     SistemaSolicitante,
+    TipoCliente,
     TipoMovimiento,
     TipoOperacion,
 )
@@ -267,6 +269,32 @@ class ResumenOperacion(BaseModel):
     @field_serializer("desde", "hasta")
     def limite_en_iso(self, valor: date | None) -> str | None:
         return valor.isoformat() if valor is not None else None
+
+
+class ResumenCuenta(BaseModel):
+    numero_cuenta: NumeroCuenta
+    titular: str
+    tipo_cliente: TipoCliente
+    estatus: EstatusCuenta
+    saldo: ImporteJSON
+    fecha_apertura: date
+    sistema: SistemaSolicitante | None
+    ultimo_movimiento: FechaHora | None
+
+    @field_serializer("fecha_apertura")
+    def apertura_en_iso(self, valor: date) -> str:
+        return valor.isoformat()
+
+    @field_serializer("ultimo_movimiento")
+    def movimiento_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
+        return fecha_hora.isoformat() if fecha_hora is not None else None
+
+
+class ListadoCuentas(BaseModel):
+    total: int
+    limite: int
+    desplazamiento: int
+    cuentas: list[ResumenCuenta]
 
 
 class Error(BaseModel):
