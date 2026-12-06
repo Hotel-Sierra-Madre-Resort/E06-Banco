@@ -1,15 +1,13 @@
 import json
 import logging
-from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
-from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.cabeceras import SIN_CACHE
+from app.api.fechas import RangoFechas, validar_rango_fechas
 from app.bd import obtener_sesion
 from app.dominio import CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
 from app.esquemas import (
@@ -53,27 +51,6 @@ def obtener_repositorio_transacciones(
     sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
 ) -> RepositorioTransacciones:
     return RepositorioTransacciones(sesion)
-
-
-@dataclass(frozen=True)
-class RangoFechas:
-    desde: date | None
-    hasta: date | None
-
-
-def validar_rango_fechas(desde: date | None = None, hasta: date | None = None) -> RangoFechas:
-    if desde is not None and hasta is not None and desde > hasta:
-        raise RequestValidationError(
-            [
-                {
-                    "type": "value_error",
-                    "loc": ("query", "desde"),
-                    "msg": "La fecha 'desde' no puede ser posterior a 'hasta'.",
-                    "input": str(desde),
-                }
-            ]
-        )
-    return RangoFechas(desde, hasta)
 
 
 def obtener_notificador_gee(request: Request) -> NotificadorGEE | None:

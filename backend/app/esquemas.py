@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -23,6 +23,7 @@ NumeroCuenta = Annotated[
 ]
 FechaHora = Annotated[datetime, WithJsonSchema({"type": "string", "format": "date-time"})]
 ImporteJSON = Annotated[Decimal, WithJsonSchema({"type": "number", "format": "double"})]
+DOS_DECIMALES = Decimal("0.01")
 
 
 def serializar_json_decimal(contenido: Any) -> bytes:
@@ -204,6 +205,68 @@ class DetalleTransaccion(ResumenTransaccion):
 class EstadoSalud(BaseModel):
     estatus: Literal["ok"]
     base_de_datos: Literal["ok"]
+
+
+class TotalesResumen(BaseModel):
+    total: int
+    aprobadas: int
+    rechazadas: int
+    importe_aprobado: ImporteJSON
+    ultima_actividad: FechaHora | None
+
+    @field_serializer("ultima_actividad")
+    def actividad_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
+        return fecha_hora.isoformat() if fecha_hora is not None else None
+
+
+class ResumenPorSistema(BaseModel):
+    sistema_solicitante: SistemaSolicitante | None
+    total: int
+    aprobadas: int
+    rechazadas: int
+    importe_aprobado: ImporteJSON
+    codigo_rechazo_frecuente: CodigoRechazo | None
+    ultima_actividad: FechaHora | None
+
+    @field_serializer("ultima_actividad")
+    def actividad_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
+        return fecha_hora.isoformat() if fecha_hora is not None else None
+
+
+class ResumenPorCodigo(BaseModel):
+    codigo_rechazo: CodigoRechazo
+    motivo: str
+    total: int
+
+
+class ResumenPorTipo(BaseModel):
+    tipo_operacion: TipoOperacion
+    total: int
+    aprobadas: int
+
+
+class ActividadDiaria(BaseModel):
+    fecha: date
+    aprobadas: int
+    rechazadas: int
+
+    @field_serializer("fecha")
+    def fecha_en_iso(self, valor: date) -> str:
+        return valor.isoformat()
+
+
+class ResumenOperacion(BaseModel):
+    desde: date | None
+    hasta: date | None
+    totales: TotalesResumen
+    por_sistema: list[ResumenPorSistema]
+    por_codigo: list[ResumenPorCodigo]
+    por_tipo: list[ResumenPorTipo]
+    por_dia: list[ActividadDiaria]
+
+    @field_serializer("desde", "hasta")
+    def limite_en_iso(self, valor: date | None) -> str | None:
+        return valor.isoformat() if valor is not None else None
 
 
 class Error(BaseModel):

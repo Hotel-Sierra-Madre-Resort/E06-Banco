@@ -8,10 +8,16 @@ from fastapi.exceptions import RequestValidationError
 from app.api.transacciones import RangoFechas, validar_rango_fechas
 from app.dominio import CodigoRechazo
 from app.esquemas import (
+    ActividadDiaria,
     EstadoSalud,
     ListadoTransacciones,
     RespuestaJSONDecimal,
+    ResumenOperacion,
+    ResumenPorCodigo,
+    ResumenPorSistema,
+    ResumenPorTipo,
     ResumenTransaccion,
+    TotalesResumen,
 )
 from app.modelos import Transaccion
 from app.repositorios.transacciones import FiltrosTransacciones, condiciones_filtro, escapar_like
@@ -90,3 +96,45 @@ def test_validar_rango_fechas_rechaza_desde_posterior_a_hasta():
 
     [detalle] = error.value.errors()
     assert detalle["loc"] == ("query", "desde")
+
+
+def test_resumen_operacion_serializa_fechas_y_decimal_exacto():
+    resumen = ResumenOperacion(
+        desde=date(2026, 11, 25),
+        hasta=date(2026, 11, 26),
+        totales=TotalesResumen(
+            total=2,
+            aprobadas=1,
+            rechazadas=1,
+            importe_aprobado=Decimal("150.00"),
+            ultima_actividad=datetime.fromisoformat("2026-11-26T10:15:00-07:00"),
+        ),
+        por_sistema=[
+            ResumenPorSistema(
+                sistema_solicitante="RES",
+                total=2,
+                aprobadas=1,
+                rechazadas=1,
+                importe_aprobado=Decimal("150.00"),
+                codigo_rechazo_frecuente="R03",
+                ultima_actividad=datetime.fromisoformat("2026-11-26T10:15:00-07:00"),
+            )
+        ],
+        por_codigo=[
+            ResumenPorCodigo(
+                codigo_rechazo="R03",
+                motivo="Fondos insuficientes en la cuenta origen",
+                total=1,
+            )
+        ],
+        por_tipo=[ResumenPorTipo(tipo_operacion="TRANSFERENCIA", total=2, aprobadas=1)],
+        por_dia=[ActividadDiaria(fecha=date(2026, 11, 26), aprobadas=1, rechazadas=1)],
+    )
+
+    cuerpo = simplejson.loads(RespuestaJSONDecimal(resumen.model_dump()).body, parse_float=Decimal)
+
+    assert cuerpo["desde"] == "2026-11-25"
+    assert cuerpo["hasta"] == "2026-11-26"
+    assert cuerpo["totales"]["importe_aprobado"] == Decimal("150.00")
+    assert cuerpo["totales"]["ultima_actividad"] == "2026-11-26T10:15:00-07:00"
+    assert cuerpo["por_dia"][0]["fecha"] == "2026-11-26"
