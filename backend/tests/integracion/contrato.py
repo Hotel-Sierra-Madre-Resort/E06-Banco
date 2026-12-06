@@ -13,6 +13,8 @@ RUTA_DETALLE = f"{URL}/{{folio_operacion}}"
 RUTA_SALUD = "/api/salud"
 RUTA_RESUMEN = "/api/resumen"
 RUTA_CUENTAS = "/api/cuentas"
+RUTA_DETALLE_CUENTA = f"{RUTA_CUENTAS}/{{numero_cuenta}}"
+RUTA_MOVIMIENTOS_CUENTA = f"{RUTA_CUENTAS}/{{numero_cuenta}}/movimientos"
 
 
 def operacion(documento: dict[str, Any], ruta: str = URL, metodo: str = "post") -> dict[str, Any]:
@@ -61,6 +63,18 @@ def cliente_que_valida_el_contrato(app: FastAPI) -> httpx.AsyncClient:
             esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_RESUMEN, "get")
         elif metodo == "GET" and ruta == RUTA_CUENTAS:
             esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_CUENTAS, "get")
+        elif (
+            metodo == "GET"
+            and ruta.startswith(f"{RUTA_CUENTAS}/")
+            and ruta.endswith("/movimientos")
+        ):
+            esquema = esquema_de_respuesta(
+                documento, respuesta.status_code, RUTA_MOVIMIENTOS_CUENTA, "get"
+            )
+        elif metodo == "GET" and ruta.startswith(f"{RUTA_CUENTAS}/"):
+            esquema = esquema_de_respuesta(
+                documento, respuesta.status_code, RUTA_DETALLE_CUENTA, "get"
+            )
         else:
             return
         await respuesta.aread()

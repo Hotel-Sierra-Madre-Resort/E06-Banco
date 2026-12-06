@@ -297,6 +297,48 @@ class ListadoCuentas(BaseModel):
     cuentas: list[ResumenCuenta]
 
 
+class DetalleCuenta(ResumenCuenta):
+    transacciones_rechazadas: int
+
+
+class PeriodoEstadoCuenta(BaseModel):
+    desde: date | None
+    hasta: date | None
+    saldo_inicial: ImporteJSON
+    abonos: ImporteJSON
+    cargos: ImporteJSON
+    saldo_final: ImporteJSON
+
+    @field_serializer("desde", "hasta")
+    def limite_en_iso(self, valor: date | None) -> str | None:
+        return valor.isoformat() if valor is not None else None
+
+
+class MovimientoCuenta(BaseModel):
+    folio_operacion: str = Field(pattern=PATRON_FOLIO_OPERACION)
+    fecha_hora: FechaHora
+    tipo_movimiento: TipoMovimiento
+    tipo_operacion: TipoOperacion
+    importe: ImporteJSON
+    saldo_resultante: ImporteJSON
+    contraparte: NumeroCuenta | None
+    sistema_solicitante: SistemaSolicitante | None
+    concepto: str | None
+
+    @field_serializer("fecha_hora")
+    def fecha_en_iso_8601(self, fecha_hora: datetime) -> str:
+        return fecha_hora.isoformat()
+
+
+class EstadoCuenta(BaseModel):
+    numero_cuenta: NumeroCuenta
+    periodo: PeriodoEstadoCuenta
+    total: int
+    limite: int
+    desplazamiento: int
+    movimientos: list[MovimientoCuenta]
+
+
 class Error(BaseModel):
     error: str
     mensaje: str
