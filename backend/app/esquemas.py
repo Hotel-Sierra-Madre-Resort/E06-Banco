@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 import simplejson
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
 
 from app.dominio import (
     PATRON_FOLIO_OPERACION,
@@ -23,7 +23,16 @@ from app.servicios.reglas import PATRON_CUENTA, PATRON_FOLIO
 NumeroCuenta = Annotated[
     str, Field(pattern=f"^{PATRON_CUENTA.pattern}$", min_length=10, max_length=10)
 ]
-FechaHora = Annotated[datetime, WithJsonSchema({"type": "string", "format": "date-time"})]
+FechaHora = Annotated[
+    datetime,
+    PlainSerializer(lambda v: v.isoformat(), return_type=str),
+    WithJsonSchema({"type": "string", "format": "date-time"}),
+]
+FechaCalendario = Annotated[
+    date,
+    PlainSerializer(lambda v: v.isoformat(), return_type=str),
+    WithJsonSchema({"type": "string", "format": "date"}),
+]
 ImporteJSON = Annotated[Decimal, WithJsonSchema({"type": "number", "format": "double"})]
 
 
@@ -124,10 +133,6 @@ class EdoTransf(BaseModel):
     estatus: Estatus
     codigo_rechazo: CodigoRechazo | None
 
-    @field_serializer("fecha_hora")
-    def en_iso_8601(self, fecha_hora: datetime) -> str:
-        return fecha_hora.isoformat()
-
     @classmethod
     def desde_transaccion(cls, transaccion: Transaccion) -> EdoTransf:
         return cls(**campos_comprobante(transaccion))
@@ -175,10 +180,6 @@ class DetalleTransaccion(ResumenTransaccion):
     fecha_hora_solicitud: FechaHora | None
     movimientos: list[DetalleMovimiento]
 
-    @field_serializer("fecha_hora_solicitud")
-    def solicitud_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
-        return fecha_hora.isoformat() if fecha_hora is not None else None
-
     @classmethod
     def desde_detalle(
         cls,
@@ -217,10 +218,6 @@ class TotalesResumen(BaseModel):
     importe_aprobado: ImporteJSON
     ultima_actividad: FechaHora | None
 
-    @field_serializer("ultima_actividad")
-    def actividad_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
-        return fecha_hora.isoformat() if fecha_hora is not None else None
-
 
 class ResumenPorSistema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -232,10 +229,6 @@ class ResumenPorSistema(BaseModel):
     importe_aprobado: ImporteJSON
     codigo_rechazo_frecuente: CodigoRechazo | None
     ultima_actividad: FechaHora | None
-
-    @field_serializer("ultima_actividad")
-    def actividad_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
-        return fecha_hora.isoformat() if fecha_hora is not None else None
 
 
 class ResumenPorCodigo(BaseModel):
@@ -257,29 +250,21 @@ class ResumenPorTipo(BaseModel):
 class ActividadDiaria(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    fecha: date
+    fecha: FechaCalendario
     aprobadas: int
     rechazadas: int
-
-    @field_serializer("fecha")
-    def fecha_en_iso(self, valor: date) -> str:
-        return valor.isoformat()
 
 
 class ResumenOperacion(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    desde: date | None
-    hasta: date | None
+    desde: FechaCalendario | None
+    hasta: FechaCalendario | None
     totales: TotalesResumen
     por_sistema: list[ResumenPorSistema]
     por_codigo: list[ResumenPorCodigo]
     por_tipo: list[ResumenPorTipo]
     por_dia: list[ActividadDiaria]
-
-    @field_serializer("desde", "hasta")
-    def limite_en_iso(self, valor: date | None) -> str | None:
-        return valor.isoformat() if valor is not None else None
 
 
 class ResumenCuenta(BaseModel):
@@ -290,17 +275,9 @@ class ResumenCuenta(BaseModel):
     tipo_cliente: TipoCliente
     estatus: EstatusCuenta
     saldo: ImporteJSON
-    fecha_apertura: date
+    fecha_apertura: FechaCalendario
     sistema: SistemaSolicitante | None
     ultimo_movimiento: FechaHora | None
-
-    @field_serializer("fecha_apertura")
-    def apertura_en_iso(self, valor: date) -> str:
-        return valor.isoformat()
-
-    @field_serializer("ultimo_movimiento")
-    def movimiento_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
-        return fecha_hora.isoformat() if fecha_hora is not None else None
 
 
 class ListadoCuentas(BaseModel):
@@ -311,24 +288,18 @@ class ListadoCuentas(BaseModel):
 
 
 class DetalleCuenta(ResumenCuenta):
-    model_config = ConfigDict(from_attributes=True)
-
     transacciones_rechazadas: int
 
 
 class PeriodoEstadoCuenta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    desde: date | None
-    hasta: date | None
+    desde: FechaCalendario | None
+    hasta: FechaCalendario | None
     saldo_inicial: ImporteJSON
     abonos: ImporteJSON
     cargos: ImporteJSON
     saldo_final: ImporteJSON
-
-    @field_serializer("desde", "hasta")
-    def limite_en_iso(self, valor: date | None) -> str | None:
-        return valor.isoformat() if valor is not None else None
 
 
 class MovimientoCuenta(BaseModel):
@@ -343,10 +314,6 @@ class MovimientoCuenta(BaseModel):
     contraparte: NumeroCuenta | None
     sistema_solicitante: SistemaSolicitante | None
     concepto: str | None
-
-    @field_serializer("fecha_hora")
-    def fecha_en_iso_8601(self, fecha_hora: datetime) -> str:
-        return fecha_hora.isoformat()
 
 
 class EstadoCuenta(BaseModel):

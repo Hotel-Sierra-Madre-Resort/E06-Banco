@@ -28,6 +28,15 @@ from app.repositorios.consultas import (
 from app.servicios.reglas import PATRON_CUENTA
 
 CUENTA_RE = re.compile(f"^{PATRON_CUENTA.pattern}$")
+COLUMNAS_CUENTA = (
+    Cuenta.numero_cuenta,
+    Cliente.nombre,
+    Cliente.tipo_cliente,
+    Cuenta.estatus,
+    Cuenta.saldo,
+    Cuenta.fecha_apertura,
+    Cuenta.sistema,
+)
 
 
 @dataclass(frozen=True)
@@ -84,6 +93,21 @@ class EstadoCuentaDatos:
     periodo: PeriodoCuentaDatos
     total: int
     movimientos: list[MovimientoCuentaDatos]
+
+
+def cuantizar(valor: Decimal) -> Decimal:
+    return Decimal(valor).quantize(DOS_DECIMALES)
+
+
+def contraparte_de(
+    numero_cuenta: str,
+    tipo_operacion: TipoOperacion,
+    origen: str | None,
+    destino: str | None,
+) -> str | None:
+    if tipo_operacion != TipoOperacion.TRANSFERENCIA:
+        return None
+    return destino if origen == numero_cuenta else origen
 
 
 def suma_por_tipo_movimiento(
@@ -177,15 +201,7 @@ class RepositorioCuentas:
 
         filas = (
             await self.sesion.execute(
-                select(
-                    Cuenta.numero_cuenta,
-                    Cliente.nombre,
-                    Cliente.tipo_cliente,
-                    Cuenta.estatus,
-                    Cuenta.saldo,
-                    Cuenta.fecha_apertura,
-                    Cuenta.sistema,
-                )
+                select(*COLUMNAS_CUENTA)
                 .join(Cliente, Cliente.id_cliente == Cuenta.id_cliente)
                 .where(*condiciones)
                 .order_by(
@@ -198,33 +214,14 @@ class RepositorioCuentas:
             )
         ).all()
 
-        ultimos_por_cuenta: dict[str, datetime] = {}
-        numeros = [fila.numero_cuenta for fila in filas]
-        if numeros:
-            filas_ultimos = (
-                await self.sesion.execute(
-                    select(
-                        Movimiento.numero_cuenta,
-                        func.max(Transaccion.fecha_hora).label("ultimo_movimiento"),
-                    )
-                    .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
-                    .where(Movimiento.numero_cuenta.in_(numeros))
-                    .group_by(Movimiento.numero_cuenta)
-                )
-            ).all()
-            ultimos_por_cuenta = {
-                fila.numero_cuenta: fila.ultimo_movimiento
-                for fila in filas_ultimos
-                if fila.ultimo_movimiento is not None
-            }
-
+        ultimos_por_cuenta = await self._ultimos_movimientos([fila.numero_cuenta for fila in filas])
         cuentas = [
             CuentaResumida(
                 numero_cuenta=fila.numero_cuenta,
                 titular=fila.nombre,
                 tipo_cliente=TipoCliente(fila.tipo_cliente),
                 estatus=EstatusCuenta(fila.estatus),
-                saldo=Decimal(fila.saldo).quantize(DOS_DECIMALES),
+                saldo=cuantizar(fila.saldo),
                 fecha_apertura=fila.fecha_apertura,
                 sistema=SistemaSolicitante(fila.sistema) if fila.sistema is not None else None,
                 ultimo_movimiento=con_zona_hermosillo(ultimos_por_cuenta.get(fila.numero_cuenta)),
@@ -240,15 +237,7 @@ class RepositorioCuentas:
         await iniciar_lectura_consistente(self.sesion)
         fila = (
             await self.sesion.execute(
-                select(
-                    Cuenta.numero_cuenta,
-                    Cliente.nombre,
-                    Cliente.tipo_cliente,
-                    Cuenta.estatus,
-                    Cuenta.saldo,
-                    Cuenta.fecha_apertura,
-                    Cuenta.sistema,
-                )
+                select(*COLUMNAS_CUENTA)
                 .join(Cliente, Cliente.id_cliente == Cuenta.id_cliente)
                 .where(
                     Cuenta.numero_cuenta == numero_cuenta,
@@ -259,12 +248,7 @@ class RepositorioCuentas:
         if fila is None:
             return None
 
-        ultimo = await self.sesion.scalar(
-            select(func.max(Transaccion.fecha_hora))
-            .select_from(Movimiento)
-            .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
-            .where(Movimiento.numero_cuenta == numero_cuenta)
-        )
+        ultimos = await self._ultimos_movimientos([numero_cuenta])
         rechazadas = await self.sesion.scalar(
             select(func.count())
             .select_from(Transaccion)
@@ -282,10 +266,10 @@ class RepositorioCuentas:
             titular=fila.nombre,
             tipo_cliente=TipoCliente(fila.tipo_cliente),
             estatus=EstatusCuenta(fila.estatus),
-            saldo=Decimal(fila.saldo).quantize(DOS_DECIMALES),
+            saldo=cuantizar(fila.saldo),
             fecha_apertura=fila.fecha_apertura,
             sistema=SistemaSolicitante(fila.sistema) if fila.sistema is not None else None,
-            ultimo_movimiento=con_zona_hermosillo(ultimo),
+            ultimo_movimiento=con_zona_hermosillo(ultimos.get(numero_cuenta)),
             transacciones_rechazadas=int(rechazadas or 0),
         )
 
@@ -310,6 +294,50 @@ class RepositorioCuentas:
         if saldo_actual is None:
             return None
 
+        periodo, total_entero = await self._calcular_periodo(
+            numero_cuenta, saldo_actual, desde, hasta
+        )
+        movimientos = (
+            await self._consultar_pagina_movimientos(
+                numero_cuenta, desde, hasta, limite, desplazamiento
+            )
+            if total_entero > 0
+            else []
+        )
+        return EstadoCuentaDatos(
+            numero_cuenta=numero_cuenta,
+            periodo=periodo,
+            total=total_entero,
+            movimientos=movimientos,
+        )
+
+    async def _ultimos_movimientos(self, numeros: list[str]) -> dict[str, datetime]:
+        if not numeros:
+            return {}
+        filas = (
+            await self.sesion.execute(
+                select(
+                    Movimiento.numero_cuenta,
+                    func.max(Transaccion.fecha_hora).label("ultimo_movimiento"),
+                )
+                .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
+                .where(Movimiento.numero_cuenta.in_(numeros))
+                .group_by(Movimiento.numero_cuenta)
+            )
+        ).all()
+        return {
+            fila.numero_cuenta: fila.ultimo_movimiento
+            for fila in filas
+            if fila.ultimo_movimiento is not None
+        }
+
+    async def _calcular_periodo(
+        self,
+        numero_cuenta: str,
+        saldo_actual: Decimal,
+        desde: date | None,
+        hasta: date | None,
+    ) -> tuple[PeriodoCuentaDatos, int]:
         condiciones_base: list[ColumnElement[bool]] = [Movimiento.numero_cuenta == numero_cuenta]
         if desde is not None:
             condiciones_base.append(Transaccion.fecha_hora >= datetime.combine(desde, time.min))
@@ -336,8 +364,8 @@ class RepositorioCuentas:
                     .where(*condiciones_base)
                 )
             ).one()
-            abonos_posteriores = Decimal(resumen.abonos_posteriores).quantize(DOS_DECIMALES)
-            cargos_posteriores = Decimal(resumen.cargos_posteriores).quantize(DOS_DECIMALES)
+            abonos_posteriores = cuantizar(resumen.abonos_posteriores)
+            cargos_posteriores = cuantizar(resumen.cargos_posteriores)
         else:
             resumen = (
                 await self.sesion.execute(
@@ -354,79 +382,76 @@ class RepositorioCuentas:
             abonos_posteriores = CERO
             cargos_posteriores = CERO
 
-        total_entero = int(resumen.total or 0)
-        abonos = Decimal(resumen.abonos).quantize(DOS_DECIMALES)
-        cargos = Decimal(resumen.cargos).quantize(DOS_DECIMALES)
-        saldo_final = (Decimal(saldo_actual) - abonos_posteriores + cargos_posteriores).quantize(
-            DOS_DECIMALES
+        abonos = cuantizar(resumen.abonos)
+        cargos = cuantizar(resumen.cargos)
+        saldo_final = cuantizar(Decimal(saldo_actual) - abonos_posteriores + cargos_posteriores)
+        saldo_inicial = cuantizar(saldo_final - abonos + cargos)
+        periodo = PeriodoCuentaDatos(
+            desde=desde,
+            hasta=hasta,
+            saldo_inicial=saldo_inicial,
+            abonos=abonos,
+            cargos=cargos,
+            saldo_final=saldo_final,
         )
-        saldo_inicial = (saldo_final - abonos + cargos).quantize(DOS_DECIMALES)
+        return periodo, int(resumen.total or 0)
 
+    async def _consultar_pagina_movimientos(
+        self,
+        numero_cuenta: str,
+        desde: date | None,
+        hasta: date | None,
+        limite: int,
+        desplazamiento: int,
+    ) -> list[MovimientoCuentaDatos]:
         condiciones_rango = [
             Movimiento.numero_cuenta == numero_cuenta,
             *condiciones_rango_fecha(Transaccion.fecha_hora, desde, hasta),
         ]
+        filas = (
+            await self.sesion.execute(
+                select(
+                    Movimiento.folio_operacion,
+                    Transaccion.fecha_hora,
+                    Movimiento.tipo_movimiento,
+                    Transaccion.tipo_operacion,
+                    Movimiento.importe,
+                    Movimiento.saldo_resultante,
+                    Transaccion.cuenta_origen,
+                    Transaccion.cuenta_destino,
+                    Transaccion.sistema_solicitante,
+                    Transaccion.concepto,
+                )
+                .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
+                .where(*condiciones_rango)
+                .order_by(Transaccion.fecha_hora.desc(), Movimiento.folio_operacion.desc())
+                .limit(limite)
+                .offset(desplazamiento)
+            )
+        ).all()
+
         movimientos: list[MovimientoCuentaDatos] = []
-        if total_entero > 0:
-            filas = (
-                await self.sesion.execute(
-                    select(
-                        Movimiento.folio_operacion,
-                        Transaccion.fecha_hora,
-                        Movimiento.tipo_movimiento,
-                        Transaccion.tipo_operacion,
-                        Movimiento.importe,
-                        Movimiento.saldo_resultante,
-                        Transaccion.cuenta_origen,
-                        Transaccion.cuenta_destino,
-                        Transaccion.sistema_solicitante,
-                        Transaccion.concepto,
-                    )
-                    .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
-                    .where(*condiciones_rango)
-                    .order_by(Transaccion.fecha_hora.desc(), Movimiento.folio_operacion.desc())
-                    .limit(limite)
-                    .offset(desplazamiento)
+        for fila in filas:
+            tipo_op = TipoOperacion(fila.tipo_operacion)
+            fecha_hora = con_zona_hermosillo(fila.fecha_hora)
+            assert fecha_hora is not None
+            movimientos.append(
+                MovimientoCuentaDatos(
+                    folio_operacion=fila.folio_operacion,
+                    fecha_hora=fecha_hora,
+                    tipo_movimiento=TipoMovimiento(fila.tipo_movimiento),
+                    tipo_operacion=tipo_op,
+                    importe=cuantizar(fila.importe),
+                    saldo_resultante=cuantizar(fila.saldo_resultante),
+                    contraparte=contraparte_de(
+                        numero_cuenta, tipo_op, fila.cuenta_origen, fila.cuenta_destino
+                    ),
+                    sistema_solicitante=(
+                        SistemaSolicitante(fila.sistema_solicitante)
+                        if fila.sistema_solicitante is not None
+                        else None
+                    ),
+                    concepto=fila.concepto,
                 )
-            ).all()
-
-            for fila in filas:
-                tipo_op = TipoOperacion(fila.tipo_operacion)
-                contraparte: str | None = None
-                if tipo_op == TipoOperacion.TRANSFERENCIA:
-                    contraparte = (
-                        fila.cuenta_destino
-                        if fila.cuenta_origen == numero_cuenta
-                        else fila.cuenta_origen
-                    )
-                movimientos.append(
-                    MovimientoCuentaDatos(
-                        folio_operacion=fila.folio_operacion,
-                        fecha_hora=con_zona_hermosillo(fila.fecha_hora),
-                        tipo_movimiento=TipoMovimiento(fila.tipo_movimiento),
-                        tipo_operacion=tipo_op,
-                        importe=Decimal(fila.importe).quantize(DOS_DECIMALES),
-                        saldo_resultante=Decimal(fila.saldo_resultante).quantize(DOS_DECIMALES),
-                        contraparte=contraparte,
-                        sistema_solicitante=(
-                            SistemaSolicitante(fila.sistema_solicitante)
-                            if fila.sistema_solicitante is not None
-                            else None
-                        ),
-                        concepto=fila.concepto,
-                    )
-                )
-
-        return EstadoCuentaDatos(
-            numero_cuenta=numero_cuenta,
-            periodo=PeriodoCuentaDatos(
-                desde=desde,
-                hasta=hasta,
-                saldo_inicial=saldo_inicial,
-                abonos=abonos,
-                cargos=cargos,
-                saldo_final=saldo_final,
-            ),
-            total=total_entero,
-            movimientos=movimientos,
-        )
+            )
+        return movimientos

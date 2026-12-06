@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import ColumnElement, Date, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,6 +84,48 @@ def suma_estatus(estatus: Estatus) -> ColumnElement[int]:
     return func.coalesce(func.sum(case((Transaccion.estatus == estatus, 1), else_=0)), 0)
 
 
+def _armar_totales(filas_sistema: list[Any]) -> TotalesResumenDatos:
+    fechas = [f.ultima_actividad for f in filas_sistema if f.ultima_actividad is not None]
+    importe_total = sum((Decimal(f.importe_aprobado) for f in filas_sistema), CERO).quantize(
+        DOS_DECIMALES
+    )
+    return TotalesResumenDatos(
+        total=sum(int(f.total) for f in filas_sistema),
+        aprobadas=sum(int(f.aprobadas) for f in filas_sistema),
+        rechazadas=sum(int(f.rechazadas) for f in filas_sistema),
+        importe_aprobado=importe_total,
+        ultima_actividad=con_zona_hermosillo(max(fechas)) if fechas else None,
+    )
+
+
+def _armar_por_sistema(
+    mapa_sistema: dict[str | None, Any],
+    frecuente_por_sistema: dict[str | None, str],
+) -> list[ResumenPorSistemaDatos]:
+    claves: list[SistemaSolicitante | None] = list(SistemaSolicitante)
+    if None in mapa_sistema:
+        claves.append(None)
+
+    resultado: list[ResumenPorSistemaDatos] = []
+    for clave in claves:
+        fila = mapa_sistema.get(clave)
+        codigo = frecuente_por_sistema.get(clave)
+        resultado.append(
+            ResumenPorSistemaDatos(
+                sistema_solicitante=clave,
+                total=int(fila.total) if fila else 0,
+                aprobadas=int(fila.aprobadas) if fila else 0,
+                rechazadas=int(fila.rechazadas) if fila else 0,
+                importe_aprobado=(
+                    Decimal(fila.importe_aprobado).quantize(DOS_DECIMALES) if fila else CERO
+                ),
+                codigo_rechazo_frecuente=CodigoRechazo(codigo) if codigo else None,
+                ultima_actividad=con_zona_hermosillo(fila.ultima_actividad) if fila else None,
+            )
+        )
+    return resultado
+
+
 class RepositorioResumen:
     def __init__(self, sesion: AsyncSession) -> None:
         self.sesion = sesion
@@ -91,48 +134,50 @@ class RepositorioResumen:
         await iniciar_lectura_consistente(self.sesion)
         condiciones = condiciones_rango_fecha(Transaccion.fecha_hora, desde, hasta)
 
-        filas_sistema = (
-            await self.sesion.execute(
-                select(
-                    Transaccion.sistema_solicitante,
-                    func.count().label("total"),
-                    suma_estatus(Estatus.APROBADA).label("aprobadas"),
-                    suma_estatus(Estatus.RECHAZADA).label("rechazadas"),
-                    func.coalesce(
-                        func.sum(
-                            case(
-                                (Transaccion.estatus == Estatus.APROBADA, Transaccion.importe),
-                                else_=CERO,
-                            )
-                        ),
-                        CERO,
-                    ).label("importe_aprobado"),
-                    func.max(Transaccion.fecha_hora).label("ultima_actividad"),
-                )
-                .where(*condiciones)
-                .group_by(Transaccion.sistema_solicitante)
-            )
-        ).all()
+        filas_sistema = await self._consultar_sistemas(condiciones)
+        frecuente_por_sistema, conteo_por_codigo = await self._consultar_rechazos(condiciones)
         mapa_sistema = {fila.sistema_solicitante: fila for fila in filas_sistema}
 
-        total_tx = sum(int(f.total) for f in filas_sistema)
-        total_aprobadas = sum(int(f.aprobadas) for f in filas_sistema)
-        total_rechazadas = sum(int(f.rechazadas) for f in filas_sistema)
-        importe_total = sum((Decimal(f.importe_aprobado) for f in filas_sistema), CERO).quantize(
-            DOS_DECIMALES
-        )
-        fechas_sistema = [
-            f.ultima_actividad for f in filas_sistema if f.ultima_actividad is not None
-        ]
-        totales = TotalesResumenDatos(
-            total=total_tx,
-            aprobadas=total_aprobadas,
-            rechazadas=total_rechazadas,
-            importe_aprobado=importe_total,
-            ultima_actividad=con_zona_hermosillo(max(fechas_sistema)) if fechas_sistema else None,
+        return ResumenOperacionDatos(
+            desde=desde,
+            hasta=hasta,
+            totales=_armar_totales(filas_sistema),
+            por_sistema=_armar_por_sistema(mapa_sistema, frecuente_por_sistema),
+            por_codigo=await self._consultar_por_codigo(conteo_por_codigo),
+            por_tipo=await self._consultar_por_tipo(condiciones),
+            por_dia=await self._consultar_por_dia(condiciones),
         )
 
-        filas_rechazos_sistema = (
+    async def _consultar_sistemas(self, condiciones: list[ColumnElement[bool]]) -> list[Any]:
+        return list(
+            (
+                await self.sesion.execute(
+                    select(
+                        Transaccion.sistema_solicitante,
+                        func.count().label("total"),
+                        suma_estatus(Estatus.APROBADA).label("aprobadas"),
+                        suma_estatus(Estatus.RECHAZADA).label("rechazadas"),
+                        func.coalesce(
+                            func.sum(
+                                case(
+                                    (Transaccion.estatus == Estatus.APROBADA, Transaccion.importe),
+                                    else_=CERO,
+                                )
+                            ),
+                            CERO,
+                        ).label("importe_aprobado"),
+                        func.max(Transaccion.fecha_hora).label("ultima_actividad"),
+                    )
+                    .where(*condiciones)
+                    .group_by(Transaccion.sistema_solicitante)
+                )
+            ).all()
+        )
+
+    async def _consultar_rechazos(
+        self, condiciones: list[ColumnElement[bool]]
+    ) -> tuple[dict[str | None, str], dict[str, int]]:
+        filas = (
             await self.sesion.execute(
                 select(
                     Transaccion.sistema_solicitante,
@@ -143,63 +188,52 @@ class RepositorioResumen:
                 .group_by(Transaccion.sistema_solicitante, Transaccion.codigo_rechazo)
             )
         ).all()
-        frecuente_por_sistema: dict[str | None, tuple[int, str]] = {}
+        mejor_por_sistema: dict[str | None, tuple[int, str]] = {}
         conteo_por_codigo: dict[str, int] = {}
-        for fila in filas_rechazos_sistema:
+        for fila in filas:
             if fila.codigo_rechazo is None:
                 continue
             cantidad = int(fila.cantidad)
             conteo_por_codigo[fila.codigo_rechazo] = (
                 conteo_por_codigo.get(fila.codigo_rechazo, 0) + cantidad
             )
-            actual = frecuente_por_sistema.get(fila.sistema_solicitante)
+            actual = mejor_por_sistema.get(fila.sistema_solicitante)
             # En empate de frecuencia, se elige el código menor lexicográficamente.
             if (
                 actual is None
                 or cantidad > actual[0]
                 or (cantidad == actual[0] and fila.codigo_rechazo < actual[1])
             ):
-                frecuente_por_sistema[fila.sistema_solicitante] = (cantidad, fila.codigo_rechazo)
+                mejor_por_sistema[fila.sistema_solicitante] = (cantidad, fila.codigo_rechazo)
 
-        claves_sistema: list[SistemaSolicitante | None] = list(SistemaSolicitante)
-        if None in mapa_sistema:
-            claves_sistema.append(None)
+        frecuente_por_sistema = {
+            sistema: codigo for sistema, (_, codigo) in mejor_por_sistema.items()
+        }
+        return frecuente_por_sistema, conteo_por_codigo
 
-        por_sistema: list[ResumenPorSistemaDatos] = []
-        for clave in claves_sistema:
-            fila = mapa_sistema.get(clave)
-            frecuente = frecuente_por_sistema.get(clave)
-            por_sistema.append(
-                ResumenPorSistemaDatos(
-                    sistema_solicitante=clave,
-                    total=int(fila.total) if fila else 0,
-                    aprobadas=int(fila.aprobadas) if fila else 0,
-                    rechazadas=int(fila.rechazadas) if fila else 0,
-                    importe_aprobado=(
-                        Decimal(fila.importe_aprobado).quantize(DOS_DECIMALES) if fila else CERO
-                    ),
-                    codigo_rechazo_frecuente=CodigoRechazo(frecuente[1]) if frecuente else None,
-                    ultima_actividad=con_zona_hermosillo(fila.ultima_actividad) if fila else None,
-                )
-            )
-
-        filas_catalogo = (
+    async def _consultar_por_codigo(
+        self, conteo_por_codigo: dict[str, int]
+    ) -> list[ResumenPorCodigoDatos]:
+        filas = (
             await self.sesion.execute(
                 select(CatalogoRechazo.codigo, CatalogoRechazo.motivo).order_by(
                     CatalogoRechazo.codigo
                 )
             )
         ).all()
-        por_codigo = [
+        return [
             ResumenPorCodigoDatos(
                 codigo_rechazo=CodigoRechazo(fila.codigo),
                 motivo=fila.motivo,
                 total=conteo_por_codigo.get(fila.codigo, 0),
             )
-            for fila in filas_catalogo
+            for fila in filas
         ]
 
-        filas_tipos = (
+    async def _consultar_por_tipo(
+        self, condiciones: list[ColumnElement[bool]]
+    ) -> list[ResumenPorTipoDatos]:
+        filas = (
             await self.sesion.execute(
                 select(
                     Transaccion.tipo_operacion,
@@ -210,18 +244,21 @@ class RepositorioResumen:
                 .group_by(Transaccion.tipo_operacion)
             )
         ).all()
-        mapa_tipos = {fila.tipo_operacion: fila for fila in filas_tipos}
-        por_tipo = [
+        mapa = {fila.tipo_operacion: fila for fila in filas}
+        return [
             ResumenPorTipoDatos(
                 tipo_operacion=tipo,
-                total=int(mapa_tipos[tipo].total) if tipo in mapa_tipos else 0,
-                aprobadas=int(mapa_tipos[tipo].aprobadas) if tipo in mapa_tipos else 0,
+                total=int(mapa[tipo].total) if tipo in mapa else 0,
+                aprobadas=int(mapa[tipo].aprobadas) if tipo in mapa else 0,
             )
             for tipo in ORDEN_TIPOS
         ]
 
+    async def _consultar_por_dia(
+        self, condiciones: list[ColumnElement[bool]]
+    ) -> list[ActividadDiariaDatos]:
         fecha_col = cast(Transaccion.fecha_hora, Date)
-        filas_dias = (
+        filas = (
             await self.sesion.execute(
                 select(
                     fecha_col.label("fecha"),
@@ -233,21 +270,11 @@ class RepositorioResumen:
                 .order_by(fecha_col.asc())
             )
         ).all()
-        por_dia = [
+        return [
             ActividadDiariaDatos(
                 fecha=fila.fecha,
                 aprobadas=int(fila.aprobadas),
                 rechazadas=int(fila.rechazadas),
             )
-            for fila in filas_dias
+            for fila in filas
         ]
-
-        return ResumenOperacionDatos(
-            desde=desde,
-            hasta=hasta,
-            totales=totales,
-            por_sistema=por_sistema,
-            por_codigo=por_codigo,
-            por_tipo=por_tipo,
-            por_dia=por_dia,
-        )
