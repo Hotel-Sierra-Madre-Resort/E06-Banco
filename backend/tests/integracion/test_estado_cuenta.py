@@ -284,6 +284,64 @@ async def test_movimientos_calcula_periodo_contraparte_y_paginacion(motor, crear
     )
     assert [m["contraparte"] for m in movs_hotel["movimientos"]] == [MARIANA, MARIANA, MARIANA]
 
+    # Extremo único: solo `desde` (saldo_final coincide con saldo_actual) y solo `hasta`.
+    solo_desde = simplejson.loads(
+        (
+            await cliente.get(
+                f"{RUTA_CUENTAS}/{MARIANA}/movimientos",
+                params={"desde": "2026-11-16"},
+            )
+        ).text,
+        parse_float=Decimal,
+    )
+    assert solo_desde["periodo"] == {
+        "desde": "2026-11-16",
+        "hasta": None,
+        "saldo_inicial": Decimal("1300.00"),
+        "abonos": Decimal("300.00"),
+        "cargos": Decimal("450.00"),
+        "saldo_final": Decimal("1150.00"),
+    }
+
+    solo_hasta = simplejson.loads(
+        (
+            await cliente.get(
+                f"{RUTA_CUENTAS}/{MARIANA}/movimientos",
+                params={"hasta": "2026-11-16"},
+            )
+        ).text,
+        parse_float=Decimal,
+    )
+    assert solo_hasta["periodo"] == {
+        "desde": None,
+        "hasta": "2026-11-16",
+        "saldo_inicial": Decimal("1000.00"),
+        "abonos": Decimal("500.00"),
+        "cargos": Decimal("300.00"),
+        "saldo_final": Decimal("1200.00"),
+    }
+
+    # Rango vacío intermedio con movimientos antes y después: inicial == final != saldo_actual.
+    rango_vacio = simplejson.loads(
+        (
+            await cliente.get(
+                f"{RUTA_CUENTAS}/{MARIANA}/movimientos",
+                params={"desde": "2026-11-17", "hasta": "2026-11-19"},
+            )
+        ).text,
+        parse_float=Decimal,
+    )
+    assert rango_vacio["total"] == 0
+    assert rango_vacio["movimientos"] == []
+    assert rango_vacio["periodo"] == {
+        "desde": "2026-11-17",
+        "hasta": "2026-11-19",
+        "saldo_inicial": Decimal("1200.00"),
+        "abonos": Decimal("0.00"),
+        "cargos": Decimal("0.00"),
+        "saldo_final": Decimal("1200.00"),
+    }
+
     # Rango [2026-11-15, 2026-11-20] paginado (limite=1, desplazamiento=1):
     # el periodo usa el rango completo: inicial=800.00, abonos=800.00, cargos=100.00, final=1500.00.
     rango = simplejson.loads(

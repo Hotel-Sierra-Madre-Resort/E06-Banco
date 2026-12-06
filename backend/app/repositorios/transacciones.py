@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 
 from sqlalchemy import ColumnElement, Select, case, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
@@ -17,6 +17,7 @@ from app.dominio import (
     secuencia_de_folios,
 )
 from app.modelos import CatalogoRechazo, Cliente, Cuenta, Movimiento, Transaccion
+from app.repositorios.consultas import condiciones_rango_fecha, escapar_like
 
 FOLIO_OPERACION_RE = re.compile(PATRON_FOLIO_OPERACION)
 
@@ -44,10 +45,6 @@ class TransaccionDetallada:
     movimientos: list[Movimiento]
 
 
-def escapar_like(texto: str) -> str:
-    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def condiciones_filtro(filtros: FiltrosTransacciones) -> list[ColumnElement[bool]]:
     condiciones: list[ColumnElement[bool]] = []
     texto = (filtros.q or "").strip()
@@ -70,13 +67,9 @@ def condiciones_filtro(filtros: FiltrosTransacciones) -> list[ColumnElement[bool
     ):
         if valor is not None:
             condiciones.append(columna == valor)
-    if filtros.desde is not None:
-        condiciones.append(Transaccion.fecha_hora >= datetime.combine(filtros.desde, time.min))
-    # Hasta date.max no hay día siguiente que sumar, y tampoco nada que excluir.
-    if filtros.hasta is not None and filtros.hasta < date.max:
-        condiciones.append(
-            Transaccion.fecha_hora < datetime.combine(filtros.hasta + timedelta(days=1), time.min)
-        )
+    condiciones.extend(
+        condiciones_rango_fecha(Transaccion.fecha_hora, filtros.desde, filtros.hasta)
+    )
     return condiciones
 
 

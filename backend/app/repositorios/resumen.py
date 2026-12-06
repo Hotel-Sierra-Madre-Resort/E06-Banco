@@ -1,28 +1,25 @@
-from datetime import date, datetime, time, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import ColumnElement, Date, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import (
-    ZONA_HORARIA,
+    CERO,
+    DOS_DECIMALES,
     CodigoRechazo,
     Estatus,
     SistemaSolicitante,
     TipoOperacion,
 )
-from app.esquemas import (
-    DOS_DECIMALES,
-    ActividadDiaria,
-    ResumenOperacion,
-    ResumenPorCodigo,
-    ResumenPorSistema,
-    ResumenPorTipo,
-    TotalesResumen,
-)
 from app.modelos import CatalogoRechazo, Transaccion
+from app.repositorios.consultas import (
+    con_zona_hermosillo,
+    condiciones_rango_fecha,
+    iniciar_lectura_consistente,
+)
 
-CERO = Decimal("0.00")
 ORDEN_TIPOS = (
     TipoOperacion.TRANSFERENCIA,
     TipoOperacion.DEPOSITO,
@@ -30,19 +27,56 @@ ORDEN_TIPOS = (
 )
 
 
-def condiciones_fecha(desde: date | None, hasta: date | None) -> list[ColumnElement[bool]]:
-    condiciones: list[ColumnElement[bool]] = []
-    if desde is not None:
-        condiciones.append(Transaccion.fecha_hora >= datetime.combine(desde, time.min))
-    if hasta is not None and hasta < date.max:
-        condiciones.append(
-            Transaccion.fecha_hora < datetime.combine(hasta + timedelta(days=1), time.min)
-        )
-    return condiciones
+@dataclass(frozen=True)
+class TotalesResumenDatos:
+    total: int
+    aprobadas: int
+    rechazadas: int
+    importe_aprobado: Decimal
+    ultima_actividad: datetime | None
 
 
-def con_zona_hermosillo(fecha_hora: datetime | None) -> datetime | None:
-    return fecha_hora.replace(tzinfo=ZONA_HORARIA) if fecha_hora is not None else None
+@dataclass(frozen=True)
+class ResumenPorSistemaDatos:
+    sistema_solicitante: SistemaSolicitante | None
+    total: int
+    aprobadas: int
+    rechazadas: int
+    importe_aprobado: Decimal
+    codigo_rechazo_frecuente: CodigoRechazo | None
+    ultima_actividad: datetime | None
+
+
+@dataclass(frozen=True)
+class ResumenPorCodigoDatos:
+    codigo_rechazo: CodigoRechazo
+    motivo: str
+    total: int
+
+
+@dataclass(frozen=True)
+class ResumenPorTipoDatos:
+    tipo_operacion: TipoOperacion
+    total: int
+    aprobadas: int
+
+
+@dataclass(frozen=True)
+class ActividadDiariaDatos:
+    fecha: date
+    aprobadas: int
+    rechazadas: int
+
+
+@dataclass(frozen=True)
+class ResumenOperacionDatos:
+    desde: date | None
+    hasta: date | None
+    totales: TotalesResumenDatos
+    por_sistema: list[ResumenPorSistemaDatos]
+    por_codigo: list[ResumenPorCodigoDatos]
+    por_tipo: list[ResumenPorTipoDatos]
+    por_dia: list[ActividadDiariaDatos]
 
 
 def suma_estatus(estatus: Estatus) -> ColumnElement[int]:
@@ -53,38 +87,9 @@ class RepositorioResumen:
     def __init__(self, sesion: AsyncSession) -> None:
         self.sesion = sesion
 
-    async def consultar(self, desde: date | None, hasta: date | None) -> ResumenOperacion:
-        condiciones = condiciones_fecha(desde, hasta)
-
-        fila_totales = (
-            await self.sesion.execute(
-                select(
-                    func.count().label("total"),
-                    suma_estatus(Estatus.APROBADA).label("aprobadas"),
-                    suma_estatus(Estatus.RECHAZADA).label("rechazadas"),
-                    func.coalesce(
-                        func.sum(
-                            case(
-                                (Transaccion.estatus == Estatus.APROBADA, Transaccion.importe),
-                                else_=Decimal("0.00"),
-                            )
-                        ),
-                        Decimal("0.00"),
-                    ).label("importe_aprobado"),
-                    func.max(Transaccion.fecha_hora).label("ultima_actividad"),
-                )
-                .select_from(Transaccion)
-                .where(*condiciones)
-            )
-        ).one()
-
-        totales = TotalesResumen(
-            total=int(fila_totales.total or 0),
-            aprobadas=int(fila_totales.aprobadas or 0),
-            rechazadas=int(fila_totales.rechazadas or 0),
-            importe_aprobado=Decimal(fila_totales.importe_aprobado).quantize(DOS_DECIMALES),
-            ultima_actividad=con_zona_hermosillo(fila_totales.ultima_actividad),
-        )
+    async def consultar(self, desde: date | None, hasta: date | None) -> ResumenOperacionDatos:
+        await iniciar_lectura_consistente(self.sesion)
+        condiciones = condiciones_rango_fecha(Transaccion.fecha_hora, desde, hasta)
 
         filas_sistema = (
             await self.sesion.execute(
@@ -97,10 +102,10 @@ class RepositorioResumen:
                         func.sum(
                             case(
                                 (Transaccion.estatus == Estatus.APROBADA, Transaccion.importe),
-                                else_=Decimal("0.00"),
+                                else_=CERO,
                             )
                         ),
-                        Decimal("0.00"),
+                        CERO,
                     ).label("importe_aprobado"),
                     func.max(Transaccion.fecha_hora).label("ultima_actividad"),
                 )
@@ -109,6 +114,23 @@ class RepositorioResumen:
             )
         ).all()
         mapa_sistema = {fila.sistema_solicitante: fila for fila in filas_sistema}
+
+        total_tx = sum(int(f.total) for f in filas_sistema)
+        total_aprobadas = sum(int(f.aprobadas) for f in filas_sistema)
+        total_rechazadas = sum(int(f.rechazadas) for f in filas_sistema)
+        importe_total = sum((Decimal(f.importe_aprobado) for f in filas_sistema), CERO).quantize(
+            DOS_DECIMALES
+        )
+        fechas_sistema = [
+            f.ultima_actividad for f in filas_sistema if f.ultima_actividad is not None
+        ]
+        totales = TotalesResumenDatos(
+            total=total_tx,
+            aprobadas=total_aprobadas,
+            rechazadas=total_rechazadas,
+            importe_aprobado=importe_total,
+            ultima_actividad=con_zona_hermosillo(max(fechas_sistema)) if fechas_sistema else None,
+        )
 
         filas_rechazos_sistema = (
             await self.sesion.execute(
@@ -122,11 +144,15 @@ class RepositorioResumen:
             )
         ).all()
         frecuente_por_sistema: dict[str | None, tuple[int, str]] = {}
+        conteo_por_codigo: dict[str, int] = {}
         for fila in filas_rechazos_sistema:
             if fila.codigo_rechazo is None:
                 continue
-            actual = frecuente_por_sistema.get(fila.sistema_solicitante)
             cantidad = int(fila.cantidad)
+            conteo_por_codigo[fila.codigo_rechazo] = (
+                conteo_por_codigo.get(fila.codigo_rechazo, 0) + cantidad
+            )
+            actual = frecuente_por_sistema.get(fila.sistema_solicitante)
             # En empate de frecuencia, se elige el código menor lexicográficamente.
             if (
                 actual is None
@@ -135,16 +161,16 @@ class RepositorioResumen:
             ):
                 frecuente_por_sistema[fila.sistema_solicitante] = (cantidad, fila.codigo_rechazo)
 
-        claves_sistema: list[str | None] = list(SistemaSolicitante)
+        claves_sistema: list[SistemaSolicitante | None] = list(SistemaSolicitante)
         if None in mapa_sistema:
             claves_sistema.append(None)
 
-        por_sistema: list[ResumenPorSistema] = []
+        por_sistema: list[ResumenPorSistemaDatos] = []
         for clave in claves_sistema:
             fila = mapa_sistema.get(clave)
             frecuente = frecuente_por_sistema.get(clave)
             por_sistema.append(
-                ResumenPorSistema(
+                ResumenPorSistemaDatos(
                     sistema_solicitante=clave,
                     total=int(fila.total) if fila else 0,
                     aprobadas=int(fila.aprobadas) if fila else 0,
@@ -157,33 +183,20 @@ class RepositorioResumen:
                 )
             )
 
-        sub_codigos = (
-            select(
-                Transaccion.codigo_rechazo.label("codigo"),
-                func.count().label("total"),
-            )
-            .where(*condiciones, Transaccion.estatus == Estatus.RECHAZADA)
-            .group_by(Transaccion.codigo_rechazo)
-            .subquery()
-        )
-        filas_codigos = (
+        filas_catalogo = (
             await self.sesion.execute(
-                select(
-                    CatalogoRechazo.codigo,
-                    CatalogoRechazo.motivo,
-                    func.coalesce(sub_codigos.c.total, 0).label("total"),
+                select(CatalogoRechazo.codigo, CatalogoRechazo.motivo).order_by(
+                    CatalogoRechazo.codigo
                 )
-                .outerjoin(sub_codigos, CatalogoRechazo.codigo == sub_codigos.c.codigo)
-                .order_by(CatalogoRechazo.codigo)
             )
         ).all()
         por_codigo = [
-            ResumenPorCodigo(
+            ResumenPorCodigoDatos(
                 codigo_rechazo=CodigoRechazo(fila.codigo),
                 motivo=fila.motivo,
-                total=int(fila.total),
+                total=conteo_por_codigo.get(fila.codigo, 0),
             )
-            for fila in filas_codigos
+            for fila in filas_catalogo
         ]
 
         filas_tipos = (
@@ -199,7 +212,7 @@ class RepositorioResumen:
         ).all()
         mapa_tipos = {fila.tipo_operacion: fila for fila in filas_tipos}
         por_tipo = [
-            ResumenPorTipo(
+            ResumenPorTipoDatos(
                 tipo_operacion=tipo,
                 total=int(mapa_tipos[tipo].total) if tipo in mapa_tipos else 0,
                 aprobadas=int(mapa_tipos[tipo].aprobadas) if tipo in mapa_tipos else 0,
@@ -221,7 +234,7 @@ class RepositorioResumen:
             )
         ).all()
         por_dia = [
-            ActividadDiaria(
+            ActividadDiariaDatos(
                 fecha=fila.fecha,
                 aprobadas=int(fila.aprobadas),
                 rechazadas=int(fila.rechazadas),
@@ -229,7 +242,7 @@ class RepositorioResumen:
             for fila in filas_dias
         ]
 
-        return ResumenOperacion(
+        return ResumenOperacionDatos(
             desde=desde,
             hasta=hasta,
             totales=totales,

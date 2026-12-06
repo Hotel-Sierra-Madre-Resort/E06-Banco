@@ -50,4 +50,6 @@ async def consultar_resumen(
         return RespuestaJSONDecimal(
             SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503, headers=SIN_CACHE
         )
-    return RespuestaJSONDecimal(resumen.model_dump(), headers=SIN_CACHE)
+    return RespuestaJSONDecimal(
+        ResumenOperacion.model_validate(resumen).model_dump(), headers=SIN_CACHE
+    )

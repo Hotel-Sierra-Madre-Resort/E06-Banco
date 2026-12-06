@@ -8,7 +8,8 @@ from sqlalchemy import ColumnElement, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import (
-    ZONA_HORARIA,
+    CERO,
+    DOS_DECIMALES,
     CuentaConsultada,
     Estatus,
     EstatusCuenta,
@@ -17,13 +18,16 @@ from app.dominio import (
     TipoMovimiento,
     TipoOperacion,
 )
-from app.esquemas import DOS_DECIMALES
 from app.modelos import Cliente, Cuenta, Movimiento, Transaccion
-from app.repositorios.transacciones import escapar_like
+from app.repositorios.consultas import (
+    con_zona_hermosillo,
+    condiciones_rango_fecha,
+    escapar_like,
+    iniciar_lectura_consistente,
+)
 from app.servicios.reglas import PATRON_CUENTA
 
 CUENTA_RE = re.compile(f"^{PATRON_CUENTA.pattern}$")
-CERO = Decimal("0.00")
 
 
 @dataclass(frozen=True)
@@ -82,16 +86,15 @@ class EstadoCuentaDatos:
     movimientos: list[MovimientoCuentaDatos]
 
 
-def suma_por_tipo_movimiento(tipo: TipoMovimiento) -> ColumnElement[Decimal]:
-    return func.coalesce(
-        func.sum(
-            case(
-                (Movimiento.tipo_movimiento == tipo, Movimiento.importe),
-                else_=CERO,
-            )
-        ),
-        CERO,
+def suma_por_tipo_movimiento(
+    tipo: TipoMovimiento, extra: ColumnElement[bool] | None = None
+) -> ColumnElement[Decimal]:
+    condicion = (
+        (Movimiento.tipo_movimiento == tipo) & extra
+        if extra is not None
+        else (Movimiento.tipo_movimiento == tipo)
     )
+    return func.coalesce(func.sum(case((condicion, Movimiento.importe), else_=CERO)), CERO)
 
 
 def condiciones_filtro_cuentas(filtros: FiltrosCuentas) -> list[ColumnElement[bool]]:
@@ -160,6 +163,7 @@ class RepositorioCuentas:
     async def listar(
         self, filtros: FiltrosCuentas, limite: int, desplazamiento: int
     ) -> tuple[list[CuentaResumida], int]:
+        await iniciar_lectura_consistente(self.sesion)
         condiciones = condiciones_filtro_cuentas(filtros)
         total = await self.sesion.scalar(
             select(func.count())
@@ -171,15 +175,6 @@ class RepositorioCuentas:
         if total_entero == 0:
             return [], 0
 
-        sub_ultimo = (
-            select(
-                Movimiento.numero_cuenta.label("numero_cuenta"),
-                func.max(Transaccion.fecha_hora).label("ultimo_movimiento"),
-            )
-            .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
-            .group_by(Movimiento.numero_cuenta)
-            .subquery()
-        )
         filas = (
             await self.sesion.execute(
                 select(
@@ -190,10 +185,8 @@ class RepositorioCuentas:
                     Cuenta.saldo,
                     Cuenta.fecha_apertura,
                     Cuenta.sistema,
-                    sub_ultimo.c.ultimo_movimiento,
                 )
                 .join(Cliente, Cliente.id_cliente == Cuenta.id_cliente)
-                .outerjoin(sub_ultimo, sub_ultimo.c.numero_cuenta == Cuenta.numero_cuenta)
                 .where(*condiciones)
                 .order_by(
                     Cuenta.sistema.asc().nulls_first(),
@@ -205,6 +198,26 @@ class RepositorioCuentas:
             )
         ).all()
 
+        ultimos_por_cuenta: dict[str, datetime] = {}
+        numeros = [fila.numero_cuenta for fila in filas]
+        if numeros:
+            filas_ultimos = (
+                await self.sesion.execute(
+                    select(
+                        Movimiento.numero_cuenta,
+                        func.max(Transaccion.fecha_hora).label("ultimo_movimiento"),
+                    )
+                    .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
+                    .where(Movimiento.numero_cuenta.in_(numeros))
+                    .group_by(Movimiento.numero_cuenta)
+                )
+            ).all()
+            ultimos_por_cuenta = {
+                fila.numero_cuenta: fila.ultimo_movimiento
+                for fila in filas_ultimos
+                if fila.ultimo_movimiento is not None
+            }
+
         cuentas = [
             CuentaResumida(
                 numero_cuenta=fila.numero_cuenta,
@@ -214,11 +227,7 @@ class RepositorioCuentas:
                 saldo=Decimal(fila.saldo).quantize(DOS_DECIMALES),
                 fecha_apertura=fila.fecha_apertura,
                 sistema=SistemaSolicitante(fila.sistema) if fila.sistema is not None else None,
-                ultimo_movimiento=(
-                    fila.ultimo_movimiento.replace(tzinfo=ZONA_HORARIA)
-                    if fila.ultimo_movimiento is not None
-                    else None
-                ),
+                ultimo_movimiento=con_zona_hermosillo(ultimos_por_cuenta.get(fila.numero_cuenta)),
             )
             for fila in filas
         ]
@@ -228,6 +237,7 @@ class RepositorioCuentas:
         if not CUENTA_RE.fullmatch(numero_cuenta):
             return None
 
+        await iniciar_lectura_consistente(self.sesion)
         fila = (
             await self.sesion.execute(
                 select(
@@ -275,7 +285,7 @@ class RepositorioCuentas:
             saldo=Decimal(fila.saldo).quantize(DOS_DECIMALES),
             fecha_apertura=fila.fecha_apertura,
             sistema=SistemaSolicitante(fila.sistema) if fila.sistema is not None else None,
-            ultimo_movimiento=ultimo.replace(tzinfo=ZONA_HORARIA) if ultimo is not None else None,
+            ultimo_movimiento=con_zona_hermosillo(ultimo),
             transacciones_rechazadas=int(rechazadas or 0),
         )
 
@@ -290,6 +300,7 @@ class RepositorioCuentas:
         if not CUENTA_RE.fullmatch(numero_cuenta):
             return None
 
+        await iniciar_lectura_consistente(self.sesion)
         saldo_actual = await self.sesion.scalar(
             select(Cuenta.saldo).where(
                 Cuenta.numero_cuenta == numero_cuenta,
@@ -299,57 +310,62 @@ class RepositorioCuentas:
         if saldo_actual is None:
             return None
 
-        condiciones_rango: list[ColumnElement[bool]] = [Movimiento.numero_cuenta == numero_cuenta]
+        condiciones_base: list[ColumnElement[bool]] = [Movimiento.numero_cuenta == numero_cuenta]
         if desde is not None:
-            condiciones_rango.append(Transaccion.fecha_hora >= datetime.combine(desde, time.min))
-        if hasta is not None and hasta < date.max:
-            condiciones_rango.append(
-                Transaccion.fecha_hora < datetime.combine(hasta + timedelta(days=1), time.min)
-            )
+            condiciones_base.append(Transaccion.fecha_hora >= datetime.combine(desde, time.min))
 
-        resumen_rango = (
-            await self.sesion.execute(
-                select(
-                    func.count().label("total"),
-                    suma_por_tipo_movimiento(TipoMovimiento.DEPOSITO).label("abonos"),
-                    suma_por_tipo_movimiento(TipoMovimiento.RETIRO).label("cargos"),
-                )
-                .select_from(Movimiento)
-                .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
-                .where(*condiciones_rango)
-            )
-        ).one()
-
-        total_entero = int(resumen_rango.total or 0)
-        abonos = Decimal(resumen_rango.abonos).quantize(DOS_DECIMALES)
-        cargos = Decimal(resumen_rango.cargos).quantize(DOS_DECIMALES)
-
-        abonos_posteriores = CERO
-        cargos_posteriores = CERO
         if hasta is not None and hasta < date.max:
             limite_posterior = datetime.combine(hasta + timedelta(days=1), time.min)
-            posterior = (
+            en_rango = Transaccion.fecha_hora < limite_posterior
+            es_posterior = Transaccion.fecha_hora >= limite_posterior
+            resumen = (
                 await self.sesion.execute(
                     select(
+                        func.coalesce(func.sum(case((en_rango, 1), else_=0)), 0).label("total"),
+                        suma_por_tipo_movimiento(TipoMovimiento.DEPOSITO, en_rango).label("abonos"),
+                        suma_por_tipo_movimiento(TipoMovimiento.RETIRO, en_rango).label("cargos"),
+                        suma_por_tipo_movimiento(TipoMovimiento.DEPOSITO, es_posterior).label(
+                            "abonos_posteriores"
+                        ),
+                        suma_por_tipo_movimiento(TipoMovimiento.RETIRO, es_posterior).label(
+                            "cargos_posteriores"
+                        ),
+                    )
+                    .select_from(Movimiento)
+                    .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
+                    .where(*condiciones_base)
+                )
+            ).one()
+            abonos_posteriores = Decimal(resumen.abonos_posteriores).quantize(DOS_DECIMALES)
+            cargos_posteriores = Decimal(resumen.cargos_posteriores).quantize(DOS_DECIMALES)
+        else:
+            resumen = (
+                await self.sesion.execute(
+                    select(
+                        func.count().label("total"),
                         suma_por_tipo_movimiento(TipoMovimiento.DEPOSITO).label("abonos"),
                         suma_por_tipo_movimiento(TipoMovimiento.RETIRO).label("cargos"),
                     )
                     .select_from(Movimiento)
                     .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
-                    .where(
-                        Movimiento.numero_cuenta == numero_cuenta,
-                        Transaccion.fecha_hora >= limite_posterior,
-                    )
+                    .where(*condiciones_base)
                 )
             ).one()
-            abonos_posteriores = Decimal(posterior.abonos).quantize(DOS_DECIMALES)
-            cargos_posteriores = Decimal(posterior.cargos).quantize(DOS_DECIMALES)
+            abonos_posteriores = CERO
+            cargos_posteriores = CERO
 
+        total_entero = int(resumen.total or 0)
+        abonos = Decimal(resumen.abonos).quantize(DOS_DECIMALES)
+        cargos = Decimal(resumen.cargos).quantize(DOS_DECIMALES)
         saldo_final = (Decimal(saldo_actual) - abonos_posteriores + cargos_posteriores).quantize(
             DOS_DECIMALES
         )
         saldo_inicial = (saldo_final - abonos + cargos).quantize(DOS_DECIMALES)
 
+        condiciones_rango = [
+            Movimiento.numero_cuenta == numero_cuenta,
+            *condiciones_rango_fecha(Transaccion.fecha_hora, desde, hasta),
+        ]
         movimientos: list[MovimientoCuentaDatos] = []
         if total_entero > 0:
             filas = (
@@ -386,7 +402,7 @@ class RepositorioCuentas:
                 movimientos.append(
                     MovimientoCuentaDatos(
                         folio_operacion=fila.folio_operacion,
-                        fecha_hora=fila.fecha_hora.replace(tzinfo=ZONA_HORARIA),
+                        fecha_hora=con_zona_hermosillo(fila.fecha_hora),
                         tipo_movimiento=TipoMovimiento(fila.tipo_movimiento),
                         tipo_operacion=tipo_op,
                         importe=Decimal(fila.importe).quantize(DOS_DECIMALES),

@@ -4,6 +4,8 @@ from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 ZONA_HORARIA = ZoneInfo("America/Hermosillo")
+CERO = Decimal("0.00")
+DOS_DECIMALES = Decimal("0.01")
 
 PATRON_FOLIO_OPERACION = r"^OP-[0-9]{4}-[0-9]{6}$"
 

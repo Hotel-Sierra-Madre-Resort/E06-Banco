@@ -5,7 +5,7 @@ import pytest
 import simplejson
 from fastapi.exceptions import RequestValidationError
 
-from app.api.transacciones import RangoFechas, validar_rango_fechas
+from app.api.fechas import RangoFechas, validar_rango_fechas
 from app.dominio import CodigoRechazo
 from app.esquemas import (
     ActividadDiaria,

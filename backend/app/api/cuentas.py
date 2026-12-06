@@ -76,19 +76,7 @@ async def listar_cuentas(
         total=total,
         limite=limite,
         desplazamiento=desplazamiento,
-        cuentas=[
-            ResumenCuenta(
-                numero_cuenta=c.numero_cuenta,
-                titular=c.titular,
-                tipo_cliente=c.tipo_cliente,
-                estatus=c.estatus,
-                saldo=c.saldo,
-                fecha_apertura=c.fecha_apertura,
-                sistema=c.sistema,
-                ultimo_movimiento=c.ultimo_movimiento,
-            )
-            for c in cuentas
-        ],
+        cuentas=[ResumenCuenta.model_validate(c) for c in cuentas],
     )
     return RespuestaJSONDecimal(respuesta.model_dump(), headers=SIN_CACHE)
 
@@ -125,18 +113,9 @@ async def consultar_cuenta(
         return RespuestaJSONDecimal(
             CUENTA_NO_ENCONTRADA.model_dump(), status_code=404, headers=SIN_CACHE
         )
-    respuesta = DetalleCuenta(
-        numero_cuenta=detalle.numero_cuenta,
-        titular=detalle.titular,
-        tipo_cliente=detalle.tipo_cliente,
-        estatus=detalle.estatus,
-        saldo=detalle.saldo,
-        fecha_apertura=detalle.fecha_apertura,
-        sistema=detalle.sistema,
-        ultimo_movimiento=detalle.ultimo_movimiento,
-        transacciones_rechazadas=detalle.transacciones_rechazadas,
+    return RespuestaJSONDecimal(
+        DetalleCuenta.model_validate(detalle).model_dump(), headers=SIN_CACHE
     )
-    return RespuestaJSONDecimal(respuesta.model_dump(), headers=SIN_CACHE)
 
 
 @router.get(
@@ -178,30 +157,10 @@ async def listar_movimientos_cuenta(
         )
     respuesta = EstadoCuenta(
         numero_cuenta=estado.numero_cuenta,
-        periodo=PeriodoEstadoCuenta(
-            desde=estado.periodo.desde,
-            hasta=estado.periodo.hasta,
-            saldo_inicial=estado.periodo.saldo_inicial,
-            abonos=estado.periodo.abonos,
-            cargos=estado.periodo.cargos,
-            saldo_final=estado.periodo.saldo_final,
-        ),
+        periodo=PeriodoEstadoCuenta.model_validate(estado.periodo),
         total=estado.total,
         limite=limite,
         desplazamiento=desplazamiento,
-        movimientos=[
-            MovimientoCuenta(
-                folio_operacion=m.folio_operacion,
-                fecha_hora=m.fecha_hora,
-                tipo_movimiento=m.tipo_movimiento,
-                tipo_operacion=m.tipo_operacion,
-                importe=m.importe,
-                saldo_resultante=m.saldo_resultante,
-                contraparte=m.contraparte,
-                sistema_solicitante=m.sistema_solicitante,
-                concepto=m.concepto,
-            )
-            for m in estado.movimientos
-        ],
+        movimientos=[MovimientoCuenta.model_validate(m) for m in estado.movimientos],
     )
     return RespuestaJSONDecimal(respuesta.model_dump(), headers=SIN_CACHE)

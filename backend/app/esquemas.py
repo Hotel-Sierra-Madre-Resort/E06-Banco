@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 import simplejson
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, WithJsonSchema, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_serializer
 
 from app.dominio import (
     PATRON_FOLIO_OPERACION,
@@ -25,7 +25,6 @@ NumeroCuenta = Annotated[
 ]
 FechaHora = Annotated[datetime, WithJsonSchema({"type": "string", "format": "date-time"})]
 ImporteJSON = Annotated[Decimal, WithJsonSchema({"type": "number", "format": "double"})]
-DOS_DECIMALES = Decimal("0.01")
 
 
 def serializar_json_decimal(contenido: Any) -> bytes:
@@ -210,6 +209,8 @@ class EstadoSalud(BaseModel):
 
 
 class TotalesResumen(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     total: int
     aprobadas: int
     rechazadas: int
@@ -222,6 +223,8 @@ class TotalesResumen(BaseModel):
 
 
 class ResumenPorSistema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     sistema_solicitante: SistemaSolicitante | None
     total: int
     aprobadas: int
@@ -236,18 +239,24 @@ class ResumenPorSistema(BaseModel):
 
 
 class ResumenPorCodigo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     codigo_rechazo: CodigoRechazo
     motivo: str
     total: int
 
 
 class ResumenPorTipo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     tipo_operacion: TipoOperacion
     total: int
     aprobadas: int
 
 
 class ActividadDiaria(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     fecha: date
     aprobadas: int
     rechazadas: int
@@ -258,6 +267,8 @@ class ActividadDiaria(BaseModel):
 
 
 class ResumenOperacion(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     desde: date | None
     hasta: date | None
     totales: TotalesResumen
@@ -272,6 +283,8 @@ class ResumenOperacion(BaseModel):
 
 
 class ResumenCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     numero_cuenta: NumeroCuenta
     titular: str
     tipo_cliente: TipoCliente
@@ -298,10 +311,14 @@ class ListadoCuentas(BaseModel):
 
 
 class DetalleCuenta(ResumenCuenta):
+    model_config = ConfigDict(from_attributes=True)
+
     transacciones_rechazadas: int
 
 
 class PeriodoEstadoCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     desde: date | None
     hasta: date | None
     saldo_inicial: ImporteJSON
@@ -315,6 +332,8 @@ class PeriodoEstadoCuenta(BaseModel):
 
 
 class MovimientoCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     folio_operacion: str = Field(pattern=PATRON_FOLIO_OPERACION)
     fecha_hora: FechaHora
     tipo_movimiento: TipoMovimiento
@@ -331,6 +350,8 @@ class MovimientoCuenta(BaseModel):
 
 
 class EstadoCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     numero_cuenta: NumeroCuenta
     periodo: PeriodoEstadoCuenta
     total: int
