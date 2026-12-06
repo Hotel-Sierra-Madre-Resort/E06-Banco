@@ -33,8 +33,10 @@ async def consultar_salud(
     try:
         await verificar_conexion(sesion)
     except Exception as error:
-        # Sin traceback: con la base caída, cada pestaña en auto-refresco lo repetiría cada 15 s.
-        logger.warning("Fallo en verificación de salud contra la base de datos: %r", error)
+        # Sin traceback ni detalles internos: con la base caída, Auto 15s lo repite por pestaña.
+        logger.warning(
+            "Fallo en verificación de salud contra la base de datos: %s", type(error).__name__
+        )
         return JSONResponse(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503, headers=SIN_CACHE)
     return JSONResponse(
         EstadoSalud(estatus="ok", base_de_datos="ok").model_dump(), headers=SIN_CACHE

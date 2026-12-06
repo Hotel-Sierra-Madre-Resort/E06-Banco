@@ -1,4 +1,5 @@
 import logging
+import re
 
 
 async def test_salud_responde_200_cuando_bd_esta_disponible(cliente):
@@ -19,3 +20,9 @@ async def test_salud_responde_503_cuando_bd_no_responde(cliente_sin_bd, caplog):
     [registro] = [r for r in caplog.records if r.name == "app.api.salud"]
     assert registro.levelno == logging.WARNING
     assert registro.exc_info is None
+    mensaje = registro.getMessage()
+    assert re.fullmatch(
+        r"Fallo en verificación de salud contra la base de datos: [A-Za-z_]\w*", mensaje
+    )
+    for secreto in ("127.0.0.1", "banco_pruebas", "clave"):
+        assert secreto not in mensaje
