@@ -3,10 +3,11 @@ from decimal import Decimal
 from sqlalchemy import text
 
 from app.esquemas import EJEMPLOS_SOLTRANSF
-from app.semilla import SISTEMAS, cargar_semilla
+from app.semilla import CORREO_DE_LA_DOCENTE, SISTEMAS, cargar_semilla
 from tests.integracion.datos import MARIANA, contar, enviar, saldo
 
 NOMBRES_DEL_PR8 = {"Mariana Salcido Ruiz", "Luis Fernando Arce Molina", "Hotel Resort Sierra Madre"}
+NOMBRES_DE_LA_DOCENTE = {"María de Jesús Velázquez Mendoza", "Consultoría Tech"}
 # Líderes de los 8 equipos que se conectan con el Banco y nombres de sus áreas.
 TITULARES_POR_SISTEMA = {
     "RES": ("Ángel Antonio Apáez Acuña", "Gestión de Reservas (RES)"),
@@ -25,10 +26,10 @@ async def consultar(motor, sql: str) -> list:
         return list(await conexion.execute(text(sql)))
 
 
-async def test_carga_28_cuentas(motor):
+async def test_carga_33_cuentas(motor):
     await cargar_semilla(motor)
 
-    assert await contar(motor, "cuenta") == 28
+    assert await contar(motor, "cuenta") == 33
 
 
 async def test_cargarla_dos_veces_no_duplica_ni_cambia_saldos(motor):
@@ -40,7 +41,7 @@ async def test_cargarla_dos_veces_no_duplica_ni_cambia_saldos(motor):
 
     await cargar_semilla(motor)
 
-    assert await contar(motor, "cuenta") == 28
+    assert await contar(motor, "cuenta") == 33
     assert await saldo(motor, MARIANA) == Decimal("1.00")
 
 
@@ -130,10 +131,72 @@ async def test_cargarla_de_nuevo_restaura_el_nombre_del_cliente(motor):
     assert nombres == [("Mariana Salcido Ruiz",)]
 
 
-async def test_incluye_una_cuenta_inactiva(motor):
+async def test_incluye_las_cuentas_inactivas_del_pr8_y_de_la_docente(motor):
     await cargar_semilla(motor)
 
-    assert await consultar(motor, "SELECT 1 FROM cuenta WHERE estatus = 'INACTIVA'") == [(1,)]
+    inactivas = await consultar(
+        motor, "SELECT numero_cuenta FROM cuenta WHERE estatus = 'INACTIVA' ORDER BY 1"
+    )
+    assert inactivas == [("3514126810",), ("4123822407",)]
+
+
+async def test_carga_las_cuentas_de_la_docente(motor):
+    await cargar_semilla(motor)
+
+    filas = await consultar(
+        motor,
+        "SELECT numero_cuenta, nombre, tipo_cliente, rfc, correo, saldo, estatus "
+        "FROM cuenta JOIN cliente USING (id_cliente) "
+        f"WHERE correo = '{CORREO_DE_LA_DOCENTE}' ORDER BY rfc DESC, saldo DESC",
+    )
+    docente, empresa = "María de Jesús Velázquez Mendoza", "Consultoría Tech"
+    assert [tuple(fila) for fila in filas] == [
+        (
+            "7044102836",
+            docente,
+            "GENERAL",
+            "FICM000101AA1",
+            CORREO_DE_LA_DOCENTE,
+            Decimal("50000.00"),
+            "ACTIVA",
+        ),
+        (
+            "4123822407",
+            docente,
+            "GENERAL",
+            "FICM000101AA1",
+            CORREO_DE_LA_DOCENTE,
+            Decimal("1000.00"),
+            "INACTIVA",
+        ),
+        (
+            "4021379037",
+            docente,
+            "GENERAL",
+            "FICM000101AA1",
+            CORREO_DE_LA_DOCENTE,
+            Decimal("100.00"),
+            "ACTIVA",
+        ),
+        (
+            "1169069898",
+            empresa,
+            "COMERCIAL",
+            "FCV000101AA1",
+            CORREO_DE_LA_DOCENTE,
+            Decimal("50000.00"),
+            "ACTIVA",
+        ),
+        (
+            "6079059666",
+            empresa,
+            "COMERCIAL",
+            "FCV000101AA1",
+            CORREO_DE_LA_DOCENTE,
+            Decimal("0.00"),
+            "ACTIVA",
+        ),
+    ]
 
 
 async def test_no_borra_clientes_sin_cuentas_que_no_son_de_la_semilla(motor):
@@ -161,11 +224,15 @@ async def test_no_borra_un_cliente_retirado_de_la_semilla_que_todavia_tiene_cuen
     assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'FICRES0000009'") == [(1,)]
 
 
-async def test_solo_usa_nombres_del_pr8_de_los_lideres_y_de_las_areas(motor):
+async def test_solo_usa_nombres_del_pr8_de_la_docente_de_los_lideres_y_de_las_areas(motor):
     await cargar_semilla(motor)
 
     nombres = {nombre for (nombre,) in await consultar(motor, "SELECT nombre FROM cliente")}
-    permitidos = NOMBRES_DEL_PR8 | {n for par in TITULARES_POR_SISTEMA.values() for n in par}
+    permitidos = (
+        NOMBRES_DEL_PR8
+        | NOMBRES_DE_LA_DOCENTE
+        | {n for par in TITULARES_POR_SISTEMA.values() for n in par}
+    )
     assert nombres == permitidos
 
 

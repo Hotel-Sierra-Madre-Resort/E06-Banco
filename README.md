@@ -79,7 +79,7 @@ Con la semilla cargada, esa transferencia se aprueba. Si cambias la cuenta de or
 
 ## Cuentas de prueba
 
-La semilla crea 28 cuentas:
+La semilla crea 33 cuentas:
 
 - Las de los ejemplos del Pr8:
   - `3514126802`, de Mariana Salcido Ruiz;
@@ -90,6 +90,7 @@ La semilla crea 28 cuentas:
   - una cuenta de cliente con fondos;
   - otra cuenta de cliente con saldo bajo, para probar R03.
 - Una cuenta inactiva, `3514126810`, para probar R01 y R02.
+- Cinco cuentas de la docente (dos clientes con RFC ficticio), que no se publican en la guía.
 
 Las dos cuentas de cliente de cada sistema están a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `backend/app/semilla.py`.
 

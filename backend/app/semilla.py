@@ -35,10 +35,11 @@ class ClienteSemilla:
     nombre: str
     tipo_cliente: TipoCliente
     cuentas: list[CuentaSemilla]
+    correo_registrado: str | None = None
 
     @property
     def correo(self) -> str:
-        return f"{self.rfc.lower()}@example.com"
+        return self.correo_registrado or f"{self.rfc.lower()}@example.com"
 
 
 CLIENTES_DEL_PR8 = [
@@ -62,6 +63,33 @@ CLIENTES_DEL_PR8 = [
         "Hotel Resort Sierra Madre",
         TipoCliente.COMERCIAL,
         [CuentaSemilla("8103021410", SIN_SALDO)],
+    ),
+]
+
+
+# No se publican en la guía: se entregan solo a la docente para que sus saldos no cambien.
+CORREO_DE_LA_DOCENTE = "maria.velazquez@example.com"
+CLIENTES_DE_LA_DOCENTE = [
+    ClienteSemilla(
+        "FICM000101AA1",
+        "María de Jesús Velázquez Mendoza",
+        TipoCliente.GENERAL,
+        [
+            CuentaSemilla("7044102836", CON_FONDOS),
+            CuentaSemilla("4021379037", SALDO_BAJO),
+            CuentaSemilla("4123822407", Decimal("1000.00"), EstatusCuenta.INACTIVA),
+        ],
+        CORREO_DE_LA_DOCENTE,
+    ),
+    ClienteSemilla(
+        "FCV000101AA1",
+        "Consultoría Tech",
+        TipoCliente.COMERCIAL,
+        [
+            CuentaSemilla("6079059666", SIN_SALDO),
+            CuentaSemilla("1169069898", CON_FONDOS),
+        ],
+        CORREO_DE_LA_DOCENTE,
     ),
 ]
 
@@ -167,9 +195,11 @@ def clientes_del_sistema(sistema: SistemaSemilla) -> list[ClienteSemilla]:
     ]
 
 
-CLIENTES = CLIENTES_DEL_PR8 + [
-    cliente for sistema in SISTEMAS for cliente in clientes_del_sistema(sistema)
-]
+CLIENTES = (
+    CLIENTES_DEL_PR8
+    + CLIENTES_DE_LA_DOCENTE
+    + [cliente for sistema in SISTEMAS for cliente in clientes_del_sistema(sistema)]
+)
 
 
 async def guardar_cliente(conexion: AsyncConnection, cliente: ClienteSemilla) -> int:
