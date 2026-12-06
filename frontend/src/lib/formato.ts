@@ -1,3 +1,4 @@
+import type { EstatusCuenta, TipoCliente } from "@/api/cuentas";
 import type {
   CodigoRechazo,
   Estatus,
@@ -5,6 +6,23 @@ import type {
   TipoMovimiento,
   TipoOperacion,
 } from "@/api/transacciones";
+
+export const UMBRAL_SALDO_BAJO = 1000;
+
+export const NOMBRES_SISTEMAS: Record<SistemaSolicitante, string> = {
+  RES: "Gestión de Reservas",
+  VST: "Venta de Servicios Turísticos",
+  VGS: "Venta y Gestión de Souvenirs",
+  SRE: "Servicio de Restaurante",
+  SPA: "Gestión de Spa",
+  GEE: "Gestión y Ejecución de Eventos",
+  GJA: "Gestión de Juegos y Apuestas del Casino",
+  CIO: "Servicio de Recepción",
+};
+
+export const TIPOS_CLIENTE: readonly TipoCliente[] = ["GENERAL", "COMERCIAL"];
+
+export const ESTATUS_CUENTA: readonly EstatusCuenta[] = ["ACTIVA", "INACTIVA"];
 
 export const SISTEMAS_SOLICITANTES: readonly SistemaSolicitante[] = [
   "RES",
@@ -153,4 +171,55 @@ export function etiquetaEstatus(estatus: Estatus): string {
 
 export function etiquetaTipoMovimiento(tipo: TipoMovimiento): string {
   return ETIQUETAS_TIPO_MOVIMIENTO[tipo];
+}
+
+export function etiquetaTipoCliente(tipo: TipoCliente): string {
+  return tipo === "COMERCIAL" ? "Comercial" : "General";
+}
+
+export function etiquetaEstatusCuenta(estatus: EstatusCuenta): string {
+  return estatus === "ACTIVA" ? "Activa" : "Inactiva";
+}
+
+export function formatearPorcentaje(parte: number, total: number, decimales = 1): string {
+  if (total <= 0) return `${(0).toFixed(decimales)} %`;
+  return `${((parte / total) * 100).toFixed(decimales)} %`;
+}
+
+export function formatearFechaCalendario(fechaIso: string | null | undefined): string {
+  if (!fechaIso || !/^\d{4}-\d{2}-\d{2}$/.test(fechaIso)) return "—";
+  const [anio, mes, dia] = fechaIso.split("-");
+  return `${dia}/${mes}/${anio}`;
+}
+
+export function fechaHoyHermosillo(referencia: Date = new Date()): string {
+  return formatearFechaArchivo(referencia);
+}
+
+export function desplazarDiasIso(fechaIso: string, dias: number): string {
+  const [anio, mes, dia] = fechaIso.split("-").map((n) => Number.parseInt(n, 10));
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia + dias));
+  return fecha.toISOString().slice(0, 10);
+}
+
+export function formatearFechaRelativa(
+  fechaIso: string | null | undefined,
+  ahora: Date = new Date(),
+): string {
+  if (!fechaIso) return "—";
+  const marca = Date.parse(fechaIso);
+  if (Number.isNaN(marca)) return "—";
+
+  const diferenciaMs = ahora.getTime() - marca;
+  if (diferenciaMs < 0) return formatearFechaHoraTabla(fechaIso);
+
+  const minutos = Math.floor(diferenciaMs / 60_000);
+  if (minutos < 1) return "hace un momento";
+  if (minutos < 60) return `hace ${minutos} ${minutos === 1 ? "minuto" : "minutos"}`;
+
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `hace ${horas} ${horas === 1 ? "hora" : "horas"}`;
+
+  const dias = Math.floor(horas / 24);
+  return `hace ${dias} ${dias === 1 ? "día" : "días"}`;
 }

@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { ArrowLeftRight, BookOpen, ExternalLink, FileCode2, Landmark, X } from "lucide-vue-next";
-import { RouterLink } from "vue-router";
+import {
+  ArrowLeftRight,
+  BookOpen,
+  CreditCard,
+  ExternalLink,
+  FileCode2,
+  Landmark,
+  LayoutDashboard,
+  X,
+} from "lucide-vue-next";
+import { RouterLink, useRoute } from "vue-router";
 
 defineProps<{
   abiertaMovil: boolean;
@@ -9,6 +18,19 @@ defineProps<{
 const emit = defineEmits<{
   cerrar: [];
 }>();
+
+const route = useRoute();
+
+const ELEMENTOS_MONITOREO = [
+  { to: "/panel", etiqueta: "Panel", icono: LayoutDashboard },
+  { to: "/", etiqueta: "Transacciones", icono: ArrowLeftRight },
+  { to: "/cuentas", etiqueta: "Cuentas", icono: CreditCard },
+] as const;
+
+function estaActivo(ruta: string): boolean {
+  if (ruta === "/") return route.path === "/";
+  return route.path === ruta || route.path.startsWith(`${ruta}/`);
+}
 </script>
 
 <template>
@@ -43,21 +65,17 @@ const emit = defineEmits<{
       <p
         class="mb-2 px-2.5 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase"
       >
-        Transacciones
+        Monitoreo
       </p>
       <ul class="space-y-1">
-        <li>
-          <RouterLink
-            v-slot="{ isExactActive, href, navigate }"
-            to="/"
-            custom
-          >
+        <li v-for="item in ELEMENTOS_MONITOREO" :key="item.to">
+          <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
             <a
               :href="href"
-              :aria-current="isExactActive ? 'page' : undefined"
+              :aria-current="estaActivo(item.to) ? 'page' : undefined"
               :class="[
                 'relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
-                isExactActive
+                estaActivo(item.to)
                   ? 'bg-sidebar-accent font-medium text-sidebar-foreground'
                   : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
               ]"
@@ -69,12 +87,12 @@ const emit = defineEmits<{
               "
             >
               <span
-                v-if="isExactActive"
+                v-if="estaActivo(item.to)"
                 class="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-module"
                 aria-hidden="true"
               />
-              <ArrowLeftRight class="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Transacciones</span>
+              <component :is="item.icono" class="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{{ item.etiqueta }}</span>
             </a>
           </RouterLink>
         </li>

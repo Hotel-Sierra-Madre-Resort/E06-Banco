@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  listarCuentas,
+  obtenerDetalleCuenta,
+  listarMovimientosCuenta,
+} from "@/api/cuentas";
+import { obtenerResumen } from "@/api/resumen";
 import { consultarSalud } from "@/api/salud";
 import {
   ErrorServicio,
@@ -128,6 +134,102 @@ describe("clientes API del frontend", () => {
     ).rejects.toMatchObject({ codigo: "TRANSACCION_NO_ENCONTRADA", estadoHttp: 404 });
     expect(fetchMock).toHaveBeenCalledWith("/api/transacciones/OP%202026%2F1", {
       signal: controlador.signal,
+    });
+  });
+
+  it("obtenerResumen serializa desde y hasta opcionales", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ desde: null, hasta: null, totales: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ desde: "2026-11-01", hasta: "2026-11-30", totales: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    await obtenerResumen({});
+    await obtenerResumen({ desde: "2026-11-01", hasta: "2026-11-30" });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/resumen", { signal: undefined });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/resumen?desde=2026-11-01&hasta=2026-11-30",
+      { signal: undefined },
+    );
+  });
+
+  it("listarCuentas, obtenerDetalleCuenta y listarMovimientosCuenta serializan filtros y propagan 404/503", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ total: 0, limite: 100, desplazamiento: 0, cuentas: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "CUENTA_NO_ENCONTRADA", mensaje: "No existe." }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ numero_cuenta: "6620318475", movimientos: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "Sin BD." }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    await listarCuentas({
+      q: " 6620 ",
+      sistema: "RES",
+      tipo_cliente: "GENERAL",
+      estatus: "ACTIVA",
+      limite: 50,
+      desplazamiento: 100,
+    });
+    const urlListado = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://localhost");
+    expect(urlListado.pathname).toBe("/api/cuentas");
+    expect(urlListado.searchParams.get("q")).toBe("6620");
+    expect(urlListado.searchParams.get("sistema")).toBe("RES");
+    expect(urlListado.searchParams.get("tipo_cliente")).toBe("GENERAL");
+    expect(urlListado.searchParams.get("estatus")).toBe("ACTIVA");
+    expect(urlListado.searchParams.get("limite")).toBe("50");
+    expect(urlListado.searchParams.get("desplazamiento")).toBe("100");
+
+    await expect(obtenerDetalleCuenta("9999999999")).rejects.toMatchObject({
+      codigo: "CUENTA_NO_ENCONTRADA",
+      estadoHttp: 404,
+    });
+
+    await listarMovimientosCuenta("6620318475", {
+      desde: "2026-11-01",
+      hasta: "2026-11-30",
+      limite: 25,
+      desplazamiento: 50,
+    });
+    const urlMovs = new URL(String(fetchMock.mock.calls[2]?.[0]), "http://localhost");
+    expect(urlMovs.pathname).toBe("/api/cuentas/6620318475/movimientos");
+    expect(urlMovs.searchParams.get("desde")).toBe("2026-11-01");
+    expect(urlMovs.searchParams.get("hasta")).toBe("2026-11-30");
+    expect(urlMovs.searchParams.get("limite")).toBe("25");
+    expect(urlMovs.searchParams.get("desplazamiento")).toBe("50");
+
+    await expect(listarMovimientosCuenta("6620318475", {})).rejects.toMatchObject({
+      codigo: "SERVICIO_NO_DISPONIBLE",
+      estadoHttp: 503,
     });
   });
 });

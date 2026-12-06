@@ -10,10 +10,28 @@ function crearRouterDePrueba() {
     history: createMemoryHistory(),
     routes: [
       {
+        path: "/panel",
+        name: "panel",
+        meta: { titulo: "Panel" },
+        component: { template: "<div data-testid='contenido'>Panel</div>" },
+      },
+      {
         path: "/",
         name: "transacciones",
         meta: { titulo: "Transacciones" },
         component: { template: "<div data-testid='contenido'>Bitácora</div>" },
+      },
+      {
+        path: "/cuentas",
+        name: "cuentas",
+        meta: { titulo: "Cuentas" },
+        component: { template: "<div data-testid='contenido'>Cuentas</div>" },
+      },
+      {
+        path: "/cuentas/:numero",
+        name: "estado-cuenta",
+        meta: { titulo: "Estado de cuenta", seccion: "Cuentas" },
+        component: { template: "<div data-testid='contenido'>Estado de cuenta</div>" },
       },
     ],
   });
@@ -26,7 +44,7 @@ describe("MarcoAplicacion (layout Concierge)", () => {
     reiniciarTemaParaPruebas();
   });
 
-  it("muestra marca, ítem activo, enlaces de pie y breadcrumb", async () => {
+  it("muestra marca, grupo Monitoreo con Panel/Transacciones/Cuentas, enlaces de pie y breadcrumb", async () => {
     const router = crearRouterDePrueba();
     await router.push("/");
     await router.isReady();
@@ -36,17 +54,47 @@ describe("MarcoAplicacion (layout Concierge)", () => {
     });
 
     expect(wrapper.text()).toContain("Resort · Banco");
+    expect(wrapper.text()).toContain("Monitoreo");
+    expect(wrapper.text()).toContain("Panel");
     expect(wrapper.text()).toContain("Transacciones");
+    expect(wrapper.text()).toContain("Cuentas");
     expect(wrapper.text()).toContain("Banco");
 
+    const enlacePanel = wrapper.find('a[href="/panel"]');
     const enlaceTransacciones = wrapper.find('a[href="/"]');
+    const enlaceCuentas = wrapper.find('a[href="/cuentas"]');
+    expect(enlacePanel.exists()).toBe(true);
     expect(enlaceTransacciones.exists()).toBe(true);
+    expect(enlaceCuentas.exists()).toBe(true);
     expect(enlaceTransacciones.attributes("aria-current")).toBe("page");
+    expect(enlacePanel.attributes("aria-current")).toBeUndefined();
+    expect(enlaceCuentas.attributes("aria-current")).toBeUndefined();
 
     const enlaceGuia = wrapper.find('a[href="/guia/"]');
     const enlaceDocs = wrapper.find('a[href="/docs"]');
     expect(enlaceGuia.exists()).toBe(true);
     expect(enlaceDocs.exists()).toBe(true);
+
+    await router.push("/panel");
+    expect(wrapper.find('a[href="/panel"]').attributes("aria-current")).toBe("page");
+    expect(wrapper.get('nav[aria-label="Ubicación"]').text()).toContain("Panel");
+  });
+
+  it("mantiene activo Cuentas y muestra breadcrumb Banco / Cuentas / :numero en estado de cuenta", async () => {
+    const router = crearRouterDePrueba();
+    await router.push("/cuentas/6620318475");
+    await router.isReady();
+
+    const wrapper = mount(MarcoAplicacion, {
+      global: { plugins: [router] },
+    });
+
+    expect(wrapper.find('a[href="/cuentas"]').attributes("aria-current")).toBe("page");
+    const breadcrumb = wrapper.get('nav[aria-label="Ubicación"]');
+    expect(breadcrumb.text()).toContain("Banco");
+    expect(breadcrumb.text()).toContain("Cuentas");
+    expect(breadcrumb.text()).toContain("6620318475");
+    expect(breadcrumb.find('a[href="/cuentas"]').exists()).toBe(true);
   });
 
   it("cambia el tema al pulsar el botón del topbar", async () => {

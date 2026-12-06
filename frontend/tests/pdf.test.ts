@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { DetalleCuenta, MovimientoCuenta, PeriodoEstadoCuenta } from "@/api/cuentas";
 import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
 import {
   construirPdfBitacora,
+  construirPdfEstadoCuenta,
   construirPdfFR0603,
   construirPdfFR0604,
   descargadorPdf,
   exportarBitacoraPdf,
+  exportarEstadoCuentaPdf,
   exportarFR0603Pdf,
   exportarFR0604Pdf,
   resumirFiltrosActivos,
@@ -221,5 +224,65 @@ describe("exportación PDF de la bitácora", () => {
     expect(exportarFR0603Pdf(aprobada)).toBe("FR06-03_RES-2026-000001.pdf");
     expect(exportarFR0603Pdf(retiroR06)).toBe("FR06-03_OP-2026-000002.pdf");
     expect(guardarSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("genera PDF vectorial de estado de cuenta con totales del periodo, movimientos y paginación", () => {
+    const guardarSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+    const cuenta: DetalleCuenta = {
+      numero_cuenta: "6620318475",
+      titular: "Ángel Antonio Apáez Acuña",
+      tipo_cliente: "GENERAL",
+      estatus: "ACTIVA",
+      saldo: 36869.5,
+      fecha_apertura: "2026-01-01",
+      sistema: "RES",
+      ultimo_movimiento: "2026-12-03T16:49:36-07:00",
+      transacciones_rechazadas: 2,
+    };
+    const periodo: PeriodoEstadoCuenta = {
+      desde: "2026-11-05",
+      hasta: "2026-12-05",
+      saldo_inicial: 50000,
+      abonos: 1250,
+      cargos: 14380.5,
+      saldo_final: 36869.5,
+    };
+    const movimientos: MovimientoCuenta[] = Array.from({ length: 40 }, (_, i) => ({
+      folio_operacion: `OP-2026-${String(100 + i).padStart(6, "0")}`,
+      fecha_hora: "2026-12-03T16:49:36-07:00",
+      tipo_movimiento: i % 2 === 0 ? "RETIRO" : "DEPOSITO",
+      tipo_operacion: i % 2 === 0 ? "TRANSFERENCIA" : "DEPOSITO",
+      importe: 500,
+      saldo_resultante: 36869.5,
+      contraparte: i % 2 === 0 ? "2047391856" : null,
+      sistema_solicitante: "RES",
+      concepto: `Movimiento ${i + 1}`,
+    }));
+
+    const doc = construirPdfEstadoCuenta(
+      cuenta,
+      periodo,
+      movimientos,
+      new Date("2026-12-05T18:00:00-07:00"),
+    );
+    const texto = extraerTextoPdf(doc);
+
+    expect(texto.startsWith("%PDF-")).toBe(true);
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(2);
+    expect(texto).toContain("SIERRA MADRE");
+    expect(texto).toContain("6620318475");
+    expect(texto).toContain("$50,000.00");
+    expect(texto).toContain("$1,250.00");
+    expect(texto).toContain("$14,380.50");
+    expect(texto).toContain("$36,869.50");
+
+    const archivo = exportarEstadoCuentaPdf(
+      cuenta,
+      periodo,
+      movimientos,
+      new Date("2026-12-05T18:00:00-07:00"),
+    );
+    expect(archivo).toBe("estado_cuenta_6620318475_2026-12-05.pdf");
+    expect(guardarSpy).toHaveBeenCalledTimes(1);
   });
 });
