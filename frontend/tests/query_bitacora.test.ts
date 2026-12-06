@@ -118,10 +118,11 @@ describe("helpers de query URL para bitácora", () => {
     expect(estado.limite).toBe(100);
   });
 
-  it("recorta la búsqueda a 120 caracteres después de quitar espacios", () => {
+  it("recorta la búsqueda a 120 caracteres después de quitar espacios y elimina bytes nulos", () => {
     const estado = leerEstadoDesdeQuery({ q: `   ${"a".repeat(130)}` });
 
     expect(estado.filtros.q).toBe("a".repeat(120));
+    expect(leerEstadoDesdeQuery({ q: "abc\0def" }).filtros.q).toBe("abcdef");
   });
 
   it("admite el desplazamiento máximo exacto y descarta el siguiente", () => {
@@ -191,5 +192,22 @@ describe("helpers de query URL para bitácora", () => {
       pagina: "3",
       folio: "OP-2026-000010",
     });
+
+    expect(
+      construirQueryDesdeEstado({
+        filtros: {
+          q: "",
+          estatus: "APROBADA",
+          codigo_rechazo: "R03",
+          tipo_operacion: "",
+          sistema_solicitante: "",
+          desde: "",
+          hasta: "",
+        },
+        limite: 100,
+        desplazamiento: 0,
+        folio: null,
+      }),
+    ).toEqual({ estatus: "APROBADA" });
   });
 });

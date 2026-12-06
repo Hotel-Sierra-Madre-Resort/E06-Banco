@@ -23,7 +23,7 @@ const {
   filtros,
   filtrosAplicados,
   limite,
-  desplazamiento,
+  desplazamientoAplicado,
   folioUrl,
   transacciones,
   total,
@@ -273,7 +273,7 @@ async function manejarCerrarModal(): Promise<void> {
       :transacciones="transacciones"
       :total="total"
       :limite="limite"
-      :desplazamiento="desplazamiento"
+      :desplazamiento="desplazamientoAplicado"
       :cargando="cargando"
       :error="error"
       :hay-filtros-activos="hayFiltrosActivos"

@@ -38,7 +38,9 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
   const filtros = reactive<EstadoFiltrosBitacora>({ ...estadoInicial.filtros });
   const filtrosAplicados = ref<EstadoFiltrosBitacora>({ ...estadoInicial.filtros });
   const limite = ref<TamanoPagina>(estadoInicial.limite);
+  const limiteAplicado = ref<TamanoPagina>(estadoInicial.limite);
   const desplazamiento = ref(estadoInicial.desplazamiento);
+  const desplazamientoAplicado = ref(estadoInicial.desplazamiento);
   const folioUrl = ref<string | null>(estadoInicial.folio);
 
   const transacciones = ref<ResumenTransaccion[]>([]);
@@ -56,11 +58,13 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
     Object.values(filtros).some((valor) => valor.trim() !== ""),
   );
 
-  const paginaActual = computed(() => Math.floor(desplazamiento.value / limite.value) + 1);
-  const totalPaginas = computed(() => Math.max(1, Math.ceil(total.value / limite.value)));
-  const hayPaginaAnterior = computed(() => desplazamiento.value > 0);
+  const paginaActual = computed(
+    () => Math.floor(desplazamientoAplicado.value / limiteAplicado.value) + 1,
+  );
+  const totalPaginas = computed(() => Math.max(1, Math.ceil(total.value / limiteAplicado.value)));
+  const hayPaginaAnterior = computed(() => desplazamientoAplicado.value > 0);
   const hayPaginaSiguiente = computed(() => {
-    const siguienteDesplazamiento = desplazamiento.value + limite.value;
+    const siguienteDesplazamiento = desplazamientoAplicado.value + limiteAplicado.value;
     return siguienteDesplazamiento < total.value && siguienteDesplazamiento <= MAX_DESPLAZAMIENTO;
   });
 
@@ -105,22 +109,24 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
     cargando.value = true;
     error.value = null;
     const filtrosConsulta = { ...filtros };
+    const limiteConsulta = limite.value;
+    const desplazamientoConsulta = desplazamiento.value;
 
     try {
       const resultado = await listarTransacciones(
         {
           ...filtrosConsulta,
-          limite: limite.value,
-          desplazamiento: desplazamiento.value,
+          limite: limiteConsulta,
+          desplazamiento: desplazamientoConsulta,
         },
         controlador.signal,
       );
 
       if (controladorActivo !== controlador) return;
       const desplazamientoUltimaPagina =
-        Math.max(0, Math.ceil(resultado.total / limite.value) - 1) * limite.value;
+        Math.max(0, Math.ceil(resultado.total / limiteConsulta) - 1) * limiteConsulta;
       const paginaFueraDeRango =
-        resultado.transacciones.length === 0 && desplazamiento.value > desplazamientoUltimaPagina;
+        resultado.transacciones.length === 0 && desplazamientoConsulta > desplazamientoUltimaPagina;
       if (paginaFueraDeRango) {
         desplazamiento.value = desplazamientoUltimaPagina;
         sincronizarUrl();
@@ -128,6 +134,8 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
         return;
       }
       filtrosAplicados.value = filtrosConsulta;
+      limiteAplicado.value = limiteConsulta;
+      desplazamientoAplicado.value = desplazamientoConsulta;
       transacciones.value = resultado.transacciones;
       total.value = resultado.total;
       ultimaActualizacion.value = new Date();
@@ -148,6 +156,15 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
     }
   }
 
+  function recargar(): Promise<void> {
+    if (temporizadorBusqueda !== null) {
+      cancelarTemporizador();
+      desplazamiento.value = 0;
+      sincronizarUrl();
+    }
+    return cargar();
+  }
+
   function aplicarYRecargar(reiniciarPagina = false): void {
     if (reiniciarPagina) {
       desplazamiento.value = 0;
@@ -157,7 +174,7 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
   }
 
   function actualizarBusqueda(valor: string): void {
-    filtros.q = valor;
+    filtros.q = valor.replace(/\0/g, "");
     cancelarTemporizador();
     temporizadorBusqueda = setTimeout(() => {
       temporizadorBusqueda = null;
@@ -228,14 +245,16 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
   function irPaginaAnterior(): void {
     if (!hayPaginaAnterior.value) return;
     cancelarTemporizador();
-    desplazamiento.value = Math.max(0, desplazamiento.value - limite.value);
+    limite.value = limiteAplicado.value;
+    desplazamiento.value = Math.max(0, desplazamientoAplicado.value - limiteAplicado.value);
     aplicarYRecargar();
   }
 
   function irPaginaSiguiente(): void {
     if (!hayPaginaSiguiente.value) return;
     cancelarTemporizador();
-    desplazamiento.value += limite.value;
+    limite.value = limiteAplicado.value;
+    desplazamiento.value = desplazamientoAplicado.value + limiteAplicado.value;
     aplicarYRecargar();
   }
 
@@ -299,7 +318,7 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
     filtros,
     filtrosAplicados,
     limite,
-    desplazamiento,
+    desplazamientoAplicado,
     folioUrl,
     transacciones,
     total,
@@ -320,7 +339,7 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
     actualizarDesde,
     actualizarHasta,
     actualizarLimite,
-    recargar: cargar,
+    recargar,
     limpiarFiltros,
     irPaginaAnterior,
     irPaginaSiguiente,

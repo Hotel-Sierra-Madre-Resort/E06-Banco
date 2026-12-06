@@ -72,7 +72,7 @@ export function fechaIsoValida(valor: string): string {
 }
 
 export function leerEstadoDesdeQuery(query: LocationQuery): EstadoBitacoraUrl {
-  const q = primerValor(query.q).trim().slice(0, 120);
+  const q = primerValor(query.q).replace(/\0/g, "").trim().slice(0, 120);
   const estatus = enOpciones<Estatus>(primerValor(query.estatus), ["APROBADA", "RECHAZADA"]);
   const codigo =
     estatus === "APROBADA"
