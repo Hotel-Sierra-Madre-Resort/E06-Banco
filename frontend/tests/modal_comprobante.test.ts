@@ -75,6 +75,7 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
   afterEach(() => {
     wrapperActivo?.unmount();
     wrapperActivo = null;
+    expect(document.body.style.overflow).toBe("");
     vi.restoreAllMocks();
     document.body.innerHTML = "";
     if (descriptorClipboardOriginal) {
@@ -365,5 +366,158 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
       "No se pudo copiar",
     );
     expect(dialogo.get('span.sr-only[role="status"]').text()).toBe("No se pudo copiar el folio");
+  });
+
+  it("aborta petición previa, descarta respuesta tardía al cambiar folio y restaura scroll al desmontar", async () => {
+    const senales: AbortSignal[] = [];
+    const resolvedores: ((r: Response) => void)[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      if (ruta.startsWith("/api/transacciones/")) {
+        const signal = init?.signal as AbortSignal;
+        senales.push(signal);
+        return new Promise((resolve) => resolvedores.push(resolve));
+      }
+      return Promise.resolve(
+        respuestaJson({
+          total: 2,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [
+            crearResumenBase(),
+            crearResumenBase({ folio_operacion: "OP-2026-000102" }),
+          ],
+        }),
+      );
+    });
+
+    const { wrapper, router } = await montarBitacora();
+    await flushPromises();
+
+    await router.replace({ query: { folio: "OP-2026-000101" } });
+    await flushPromises();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(senales[0]?.aborted).toBe(false);
+
+    await router.replace({ query: { folio: "OP-2026-000102" } });
+    await flushPromises();
+    expect(senales[0]?.aborted).toBe(true);
+
+    resolvedores[1]?.(
+      respuestaJson(
+        crearDetalleBase({
+          folio_operacion: "OP-2026-000102",
+          titular_origen: "Titular Segundo",
+        }),
+      ),
+    );
+    await flushPromises();
+    resolvedores[0]?.(
+      respuestaJson(
+        crearDetalleBase({
+          folio_operacion: "OP-2026-000101",
+          titular_origen: "Titular Tardío",
+        }),
+      ),
+    );
+    await flushPromises();
+
+    const dialogo = wrapper.get('[role="dialog"]');
+    await dialogo.get('button[data-testid="tab-fr0603"]').trigger("click");
+    expect(dialogo.get('[data-testid="fr03-titular-origen"]').text()).toBe("Titular Segundo");
+
+    wrapper.unmount();
+    wrapperActivo = null;
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("muestra error al fallar el PDF del modal y alerta ante 503 al consultar detalle", async () => {
+    let detalleFalla = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") {
+        return detalleFalla
+          ? respuestaJson({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "BD caída" }, 503)
+          : respuestaJson(crearDetalleBase());
+      }
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
+    vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+
+    const { wrapper } = await montarBitacora();
+    await flushPromises();
+
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+
+    const dialogo = wrapper.get('[role="dialog"]');
+    await dialogo.get('button[data-testid="boton-pdf-modal"]').trigger("click");
+    await flushPromises();
+    expect(dialogo.text()).toContain("No se pudo generar el PDF del formato.");
+
+    await dialogo.get('button[data-testid="cerrar-modal"]').trigger("click");
+    await flushPromises();
+
+    detalleFalla = true;
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain("BD caída");
+  });
+
+  it("aborta petición en vuelo al desmontar y muestra mensaje genérico ante error de red", async () => {
+    let senalDetalle: AbortSignal | undefined;
+    let errorRed = false;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      if (ruta.startsWith("/api/transacciones/")) {
+        if (errorRed) return Promise.reject(new TypeError("Failed to fetch"));
+        senalDetalle = init?.signal as AbortSignal;
+        return new Promise<Response>(() => {});
+      }
+      return Promise.resolve(
+        respuestaJson({
+          total: 1,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [crearResumenBase()],
+        }),
+      );
+    });
+
+    const { wrapper } = await montarBitacora();
+    await flushPromises();
+
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(senalDetalle?.aborted).toBe(false);
+
+    wrapper.unmount();
+    wrapperActivo = null;
+    expect(senalDetalle?.aborted).toBe(true);
+    expect(document.body.style.overflow).toBe("");
+
+    errorRed = true;
+    const segunda = await montarBitacora();
+    await flushPromises();
+    await segunda.wrapper
+      .get('button[aria-label="Ver detalle de OP-2026-000101"]')
+      .trigger("click");
+    await flushPromises();
+    expect(segunda.wrapper.get('[role="dialog"] [role="alert"]').text()).toContain(
+      "No se pudo consultar el detalle de la transacción.",
+    );
   });
 });
