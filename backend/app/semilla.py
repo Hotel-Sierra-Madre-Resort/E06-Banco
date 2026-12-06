@@ -27,6 +27,8 @@ class CuentaSemilla:
     numero_cuenta: str
     saldo: Decimal
     estatus: EstatusCuenta = EstatusCuenta.ACTIVA
+    sistema: SistemaSolicitante | None = None
+    visible_en_consultas: bool = True
 
 
 @dataclass(frozen=True)
@@ -75,9 +77,11 @@ CLIENTES_DE_LA_DOCENTE = [
         "María de Jesús Velázquez Mendoza",
         TipoCliente.GENERAL,
         [
-            CuentaSemilla("7044102836", CON_FONDOS),
-            CuentaSemilla("4021379037", SALDO_BAJO),
-            CuentaSemilla("4123822407", Decimal("1000.00"), EstatusCuenta.INACTIVA),
+            CuentaSemilla("7044102836", CON_FONDOS, visible_en_consultas=False),
+            CuentaSemilla("4021379037", SALDO_BAJO, visible_en_consultas=False),
+            CuentaSemilla(
+                "4123822407", Decimal("1000.00"), EstatusCuenta.INACTIVA, visible_en_consultas=False
+            ),
         ],
         CORREO_DE_LA_DOCENTE,
     ),
@@ -86,8 +90,8 @@ CLIENTES_DE_LA_DOCENTE = [
         "Consultoría Tech",
         TipoCliente.COMERCIAL,
         [
-            CuentaSemilla("6079059666", SIN_SALDO),
-            CuentaSemilla("1169069898", CON_FONDOS),
+            CuentaSemilla("6079059666", SIN_SALDO, visible_en_consultas=False),
+            CuentaSemilla("1169069898", CON_FONDOS, visible_en_consultas=False),
         ],
         CORREO_DE_LA_DOCENTE,
     ),
@@ -181,15 +185,15 @@ def clientes_del_sistema(sistema: SistemaSemilla) -> list[ClienteSemilla]:
             f"FIC{clave}0000001",
             sistema.area,
             TipoCliente.COMERCIAL,
-            [CuentaSemilla(sistema.receptora, SIN_SALDO)],
+            [CuentaSemilla(sistema.receptora, SIN_SALDO, sistema=clave)],
         ),
         ClienteSemilla(
             f"FIC{clave}0000002",
             sistema.lider,
             TipoCliente.GENERAL,
             [
-                CuentaSemilla(sistema.con_fondos, CON_FONDOS),
-                CuentaSemilla(sistema.saldo_bajo, SALDO_BAJO),
+                CuentaSemilla(sistema.con_fondos, CON_FONDOS, sistema=clave),
+                CuentaSemilla(sistema.saldo_bajo, SALDO_BAJO, sistema=clave),
             ],
         ),
     ]
@@ -217,7 +221,12 @@ async def guardar_cliente(conexion: AsyncConnection, cliente: ClienteSemilla) ->
 
 
 async def guardar_cuenta(conexion: AsyncConnection, cuenta: CuentaSemilla, id_cliente: int) -> None:
-    datos = {"id_cliente": id_cliente, "estatus": cuenta.estatus}
+    datos = {
+        "id_cliente": id_cliente,
+        "estatus": cuenta.estatus,
+        "sistema": cuenta.sistema,
+        "visible_en_consultas": cuenta.visible_en_consultas,
+    }
     consulta = insert(Cuenta).values(
         numero_cuenta=cuenta.numero_cuenta,
         saldo=cuenta.saldo,

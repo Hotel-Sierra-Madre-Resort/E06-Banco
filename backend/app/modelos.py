@@ -4,6 +4,7 @@ from enum import StrEnum
 
 from sqlalchemy import (
     CHAR,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -58,6 +60,7 @@ class Cuenta(Base):
         ForeignKeyConstraint(["id_cliente"], ["cliente.id_cliente"], name="fk_cuenta_cliente"),
         CheckConstraint("saldo >= 0", name="ck_cuenta_saldo"),
         CheckConstraint(valor_en("estatus", EstatusCuenta), name="ck_cuenta_estatus"),
+        CheckConstraint(valor_en("sistema", SistemaSolicitante), name="ck_cuenta_sistema"),
     )
 
     numero_cuenta: Mapped[str] = mapped_column(CHAR(10))
@@ -65,6 +68,8 @@ class Cuenta(Base):
     saldo: Mapped[Decimal] = mapped_column(Importe, server_default="0")
     estatus: Mapped[str] = mapped_column(String(8), server_default=EstatusCuenta.ACTIVA)
     fecha_apertura: Mapped[date] = mapped_column(Date)
+    sistema: Mapped[str | None] = mapped_column(CHAR(3))
+    visible_en_consultas: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
 
 class CatalogoRechazo(Base):
@@ -122,6 +127,7 @@ class Movimiento(Base):
         CheckConstraint(valor_en("tipo_movimiento", TipoMovimiento), name="ck_movimiento_tipo"),
         CheckConstraint("importe > 0", name="ck_movimiento_importe"),
         CheckConstraint("saldo_resultante >= 0", name="ck_movimiento_saldo"),
+        Index("ix_movimiento_numero_cuenta", "numero_cuenta", "folio_operacion"),
     )
 
     folio_operacion: Mapped[str] = mapped_column(CHAR(14))
