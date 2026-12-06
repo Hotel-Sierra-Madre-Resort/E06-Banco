@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ResumenTransaccion } from "@/api/transacciones";
-import { copiarAlPortapapeles, generarCsvTransacciones } from "@/lib/csv";
+import {
+  copiarAlPortapapeles,
+  descargadorCsv,
+  descargarCsvTransacciones,
+  generarCsvTransacciones,
+} from "@/lib/csv";
 
 function crearResumen(sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
   return {
@@ -20,10 +25,42 @@ function crearResumen(sobreescritura: Partial<ResumenTransaccion> = {}): Resumen
   };
 }
 
+// Como una hoja de cálculo: la comilla solo delimita si abre el campo; a mitad de campo es literal.
+function celdasComoHojaDeCalculo(fila: string, separador: "," | ";"): string[] {
+  const celdas: string[] = [];
+  let posicion = 0;
+  while (posicion <= fila.length) {
+    let valor = "";
+    if (fila[posicion] === '"') {
+      posicion += 1;
+      while (posicion < fila.length) {
+        if (fila.startsWith('""', posicion)) {
+          valor += '"';
+          posicion += 2;
+        } else if (fila[posicion] === '"') {
+          posicion += 1;
+          break;
+        } else {
+          valor += fila[posicion];
+          posicion += 1;
+        }
+      }
+    }
+    const fin = fila.indexOf(separador, posicion);
+    valor += fila.slice(posicion, fin === -1 ? undefined : fin);
+    celdas.push(valor);
+    posicion = fin === -1 ? fila.length + 1 : fin + 1;
+  }
+  return celdas;
+}
+
 describe("utilidades CSV", () => {
   const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
   afterEach(() => {
+    Reflect.deleteProperty(URL, "createObjectURL");
+    Reflect.deleteProperty(URL, "revokeObjectURL");
+    vi.useRealTimers();
     vi.restoreAllMocks();
     if (descriptorClipboardOriginal) {
       Object.defineProperty(navigator, "clipboard", descriptorClipboardOriginal);
@@ -110,11 +147,84 @@ describe("utilidades CSV", () => {
     expect(csv).toContain("'+cmd|' /C calc'!A0");
     expect(csv).toContain("'-100+200");
     expect(csv).toContain("'@HYPERLINK()");
-    expect(csv).toContain("'\tTAB");
+    expect(csv).toContain(",, TAB");
+    expect(csv).not.toContain("\t");
     expect(csv).toContain('"\'\rCR"');
     expect(csv).toContain("' =1+1");
     expect(csv).toContain("'  +SUM(A1)");
-    expect(csv).toContain('"\'\n=1+1"');
+    expect(csv).toContain('"\'\n\'=1+1"');
+  });
+
+  it("ninguna celda empieza con fórmula al abrir con ',' o ';' como separador", () => {
+    const conceptos = [
+      "x\t=1+1",
+      "x;=1+1;",
+      "x;  @SUM(1)",
+      "a;+cmd|calc!A0;",
+      "a;-2+3;",
+      'a;"=1+1;b',
+      'a;"+1+1;b',
+      'a;"-1+1;b',
+      'a;"@SUM(1);b',
+      'a;" =1+1;b',
+      "=1+1",
+      "\u00A0+1",
+    ];
+    const csv = generarCsvTransacciones(
+      conceptos.map((concepto, indice) =>
+        crearResumen({ folio_operacion: `OP-2026-00020${indice}`, concepto }),
+      ),
+    );
+    const filas = csv.split("\r\n").slice(1);
+
+    for (const separador of [",", ";"] as const) {
+      for (const fila of filas) {
+        const peligrosas = celdasComoHojaDeCalculo(fila, separador).filter((celda) =>
+          /^[\s\u00A0]*[=+\-@]/.test(celda),
+        );
+        expect(peligrosas, `${separador} en ${fila}`).toEqual([]);
+      }
+    }
+    expect(csv).not.toContain("\t");
+  });
+
+  it("neutraliza una fórmula al inicio de cualquier línea dentro de la celda o tras coma", () => {
+    const csv = generarCsvTransacciones([
+      crearResumen({ concepto: 'x\n=1+1&"\r\n @A1' }),
+      crearResumen({ folio_operacion: "OP-2026-000102", concepto: 'a\n"=1+1\nb' }),
+      crearResumen({ folio_operacion: "OP-2026-000103", concepto: 'a\r\n" +SUM(1)\nb' }),
+      crearResumen({ folio_operacion: "OP-2026-000104", concepto: "Pago\n,=1+1,x" }),
+      crearResumen({ folio_operacion: "OP-2026-000105", concepto: 'Pago\n,"=1+1,x' }),
+    ]);
+
+    expect(csv).toContain(`"x\n'=1+1&""\r\n' @A1"`);
+    expect(csv).toContain(`"a\n'""=1+1\nb"`);
+    expect(csv).toContain(`"a\r\n'"" +SUM(1)\nb"`);
+    expect(csv).toContain(`"Pago\n,'=1+1,x"`);
+    expect(csv).toContain(`"Pago\n,'""=1+1,x"`);
+  });
+
+  it("exporta los importes negativos como número, sin prefijo de texto", () => {
+    const csv = generarCsvTransacciones([crearResumen({ importe: -5 })]);
+
+    expect(csv.split("\r\n")[1]).toContain(",-5.00,");
+  });
+
+  it("retira el enlace temporal aunque el clic de descarga falle", () => {
+    vi.useFakeTimers();
+    const revocar = vi.fn();
+    Object.defineProperties(URL, {
+      createObjectURL: { value: () => "blob:prueba", configurable: true },
+      revokeObjectURL: { value: revocar, configurable: true },
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+
+    expect(() => descargadorCsv.guardar("a,b", "x.csv")).toThrow("bloqueado");
+    expect(document.querySelector('a[download="x.csv"]')).toBeNull();
+    vi.advanceTimersByTime(1000);
+    expect(revocar).toHaveBeenCalledWith("blob:prueba");
   });
 
   it("copia al portapapeles con navigator.clipboard y propaga error si falla", async () => {
@@ -135,5 +245,24 @@ describe("utilidades CSV", () => {
     });
 
     await expect(copiarAlPortapapeles("a,b")).rejects.toThrow("Permiso denegado");
+
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    await expect(copiarAlPortapapeles("a,b")).rejects.toThrow(
+      "El navegador no permite copiar al portapapeles en este contexto.",
+    );
+  });
+
+  it("descarga archivo CSV con BOM UTF-8 y fecha Hermosillo en el nombre", () => {
+    const guardarSpy = vi.spyOn(descargadorCsv, "guardar").mockImplementation(() => {});
+    const fecha = new Date("2026-12-01T02:00:00Z"); // 2026-11-30 19:00 en Hermosillo (-07:00)
+
+    const nombre = descargarCsvTransacciones([crearResumen()], fecha);
+
+    expect(nombre).toBe("bitacora_transacciones_2026-11-30.csv");
+    expect(guardarSpy).toHaveBeenCalledTimes(1);
+    const [contenido, archivo] = guardarSpy.mock.calls[0] ?? [];
+    expect(archivo).toBe("bitacora_transacciones_2026-11-30.csv");
+    expect(contenido?.startsWith("\uFEFF")).toBe(true);
+    expect(contenido).toContain("OP-2026-000101");
   });
 });

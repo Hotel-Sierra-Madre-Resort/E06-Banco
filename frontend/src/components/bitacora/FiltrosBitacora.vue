@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { Search, X } from "lucide-vue-next";
 
-import type { Estatus, SistemaSolicitante, TipoOperacion } from "@/api/transacciones";
-import type { EstadoFiltrosBitacora } from "@/composables/usarTransacciones";
-import { SISTEMAS_SOLICITANTES } from "@/lib/formato";
+import type {
+  CodigoRechazo,
+  Estatus,
+  SistemaSolicitante,
+  TipoOperacion,
+} from "@/api/transacciones";
+import type { EstadoFiltrosBitacora } from "@/lib/queryBitacora";
+import { CODIGOS_RECHAZO, SISTEMAS_SOLICITANTES } from "@/lib/formato";
 
 defineProps<{
   filtros: EstadoFiltrosBitacora;
@@ -15,18 +20,19 @@ defineProps<{
 const emit = defineEmits<{
   "actualizar:q": [valor: string];
   "actualizar:estatus": [valor: Estatus | ""];
+  "actualizar:codigoRechazo": [valor: CodigoRechazo | ""];
   "actualizar:tipoOperacion": [valor: TipoOperacion | ""];
   "actualizar:sistemaSolicitante": [valor: SistemaSolicitante | ""];
+  "actualizar:desde": [valor: string];
+  "actualizar:hasta": [valor: string];
   limpiar: [];
 }>();
 </script>
 
 <template>
-  <div
-    class="flex flex-col gap-3 rounded-lg border border-border bg-card p-3.5 shadow-sm lg:flex-row lg:items-center lg:justify-between"
-  >
-    <div class="flex flex-1 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-      <div class="relative min-w-[230px] flex-1 sm:max-w-xs">
+  <div class="flex flex-col gap-3 rounded-lg border border-border bg-card p-3.5 shadow-sm">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
         <Search
           class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
@@ -55,6 +61,25 @@ const emit = defineEmits<{
         <option value="">Todo estatus</option>
         <option value="APROBADA">Aprobada</option>
         <option value="RECHAZADA">Rechazada</option>
+      </select>
+
+      <select
+        data-testid="filtro-codigo-rechazo"
+        aria-label="Filtrar por código de rechazo"
+        :value="filtros.codigo_rechazo"
+        :disabled="filtros.estatus === 'APROBADA'"
+        class="h-9 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:border-ring focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        @change="
+          emit(
+            'actualizar:codigoRechazo',
+            ($event.target as HTMLSelectElement).value as CodigoRechazo | '',
+          )
+        "
+      >
+        <option value="">Todo código</option>
+        <option v-for="codigo in CODIGOS_RECHAZO" :key="codigo" :value="codigo">
+          {{ codigo }}
+        </option>
       </select>
 
       <select
@@ -93,6 +118,32 @@ const emit = defineEmits<{
         </option>
       </select>
 
+      <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span>Desde</span>
+        <input
+          data-testid="filtro-desde"
+          type="date"
+          aria-label="Filtrar desde fecha"
+          :value="filtros.desde"
+          :max="filtros.hasta || undefined"
+          class="h-9 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:border-ring focus:outline-none"
+          @change="emit('actualizar:desde', ($event.target as HTMLInputElement).value)"
+        />
+      </label>
+
+      <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span>Hasta</span>
+        <input
+          data-testid="filtro-hasta"
+          type="date"
+          aria-label="Filtrar hasta fecha"
+          :value="filtros.hasta"
+          :min="filtros.desde || undefined"
+          class="h-9 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:border-ring focus:outline-none"
+          @change="emit('actualizar:hasta', ($event.target as HTMLInputElement).value)"
+        />
+      </label>
+
       <button
         v-if="hayFiltrosActivos"
         type="button"
@@ -105,7 +156,9 @@ const emit = defineEmits<{
       </button>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-2.5 lg:justify-end">
+    <div
+      class="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/70 pt-2.5"
+    >
       <span
         data-testid="contador-registros"
         class="text-xs font-medium text-muted-foreground"

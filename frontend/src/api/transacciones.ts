@@ -46,8 +46,11 @@ export interface DetalleTransaccion extends ResumenTransaccion {
 export interface FiltrosListado {
   q?: string;
   estatus?: Estatus | "";
+  codigo_rechazo?: CodigoRechazo | "";
   tipo_operacion?: TipoOperacion | "";
   sistema_solicitante?: SistemaSolicitante | "";
+  desde?: string;
+  hasta?: string;
   limite?: number;
   desplazamiento?: number;
 }
@@ -69,12 +72,15 @@ export class ErrorServicio extends Error {
   }
 }
 
-async function leerJsonOError<T>(respuesta: Response): Promise<T> {
+export async function leerJsonOError<T>(
+  respuesta: Response,
+  mensajePredeterminado = "No se pudo completar la consulta de transacciones.",
+): Promise<T> {
   if (respuesta.ok) {
     return (await respuesta.json()) as T;
   }
 
-  let mensaje = "No se pudo completar la consulta de transacciones.";
+  let mensaje = mensajePredeterminado;
   let codigo = "ERROR_HTTP";
 
   try {
@@ -96,10 +102,13 @@ export async function listarTransacciones(
 
   if (filtros.q?.trim()) parametros.set("q", filtros.q.trim());
   if (filtros.estatus) parametros.set("estatus", filtros.estatus);
+  if (filtros.codigo_rechazo) parametros.set("codigo_rechazo", filtros.codigo_rechazo);
   if (filtros.tipo_operacion) parametros.set("tipo_operacion", filtros.tipo_operacion);
   if (filtros.sistema_solicitante) {
     parametros.set("sistema_solicitante", filtros.sistema_solicitante);
   }
+  if (filtros.desde) parametros.set("desde", filtros.desde);
+  if (filtros.hasta) parametros.set("hasta", filtros.hasta);
   parametros.set("limite", String(filtros.limite ?? 100));
   parametros.set("desplazamiento", String(filtros.desplazamiento ?? 0));
 

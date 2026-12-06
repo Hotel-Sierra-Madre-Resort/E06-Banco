@@ -1,15 +1,20 @@
 import json
 import logging
+from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.cabeceras import SIN_CACHE
 from app.bd import obtener_sesion
-from app.dominio import Estatus, SistemaSolicitante, TipoOperacion
+from app.dominio import CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
 from app.esquemas import (
     CUERPO_SOLTRANSF,
+    SERVICIO_NO_DISPONIBLE,
     DetalleTransaccion,
     EdoTransf,
     Error,
@@ -30,10 +35,6 @@ logger = logging.getLogger(__name__)
 JSON_INVALIDO = Error(
     error="JSON_INVALIDO", mensaje="El cuerpo de la solicitud no es un objeto JSON válido."
 )
-SERVICIO_NO_DISPONIBLE = Error(
-    error="SERVICIO_NO_DISPONIBLE",
-    mensaje="El servicio no está disponible; intente de nuevo más tarde.",
-)
 TRANSACCION_NO_ENCONTRADA = Error(
     error="TRANSACCION_NO_ENCONTRADA",
     mensaje="No existe una transacción con el folio indicado.",
@@ -52,6 +53,27 @@ def obtener_repositorio_transacciones(
     sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
 ) -> RepositorioTransacciones:
     return RepositorioTransacciones(sesion)
+
+
+@dataclass(frozen=True)
+class RangoFechas:
+    desde: date | None
+    hasta: date | None
+
+
+def validar_rango_fechas(desde: date | None = None, hasta: date | None = None) -> RangoFechas:
+    if desde is not None and hasta is not None and desde > hasta:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("query", "desde"),
+                    "msg": "La fecha 'desde' no puede ser posterior a 'hasta'.",
+                    "input": str(desde),
+                }
+            ]
+        )
+    return RangoFechas(desde, hasta)
 
 
 def obtener_notificador_gee(request: Request) -> NotificadorGEE | None:
@@ -137,10 +159,12 @@ async def procesar_transaccion(
 )
 async def listar_transacciones(
     repositorio: Annotated[RepositorioTransacciones, Depends(obtener_repositorio_transacciones)],
+    rango: Annotated[RangoFechas, Depends(validar_rango_fechas)],
     q: Annotated[str | None, Query(max_length=120, pattern=r"^[^\x00]*$")] = None,
     estatus: Estatus | None = None,
     tipo_operacion: TipoOperacion | None = None,
     sistema_solicitante: SistemaSolicitante | None = None,
+    codigo_rechazo: CodigoRechazo | None = None,
     limite: Annotated[int, Query(ge=1, le=500)] = 100,
     desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> RespuestaJSONDecimal:
@@ -149,19 +173,24 @@ async def listar_transacciones(
         estatus=estatus,
         tipo_operacion=tipo_operacion,
         sistema_solicitante=sistema_solicitante,
+        codigo_rechazo=codigo_rechazo,
+        desde=rango.desde,
+        hasta=rango.hasta,
     )
     try:
         filas, total = await repositorio.listar(filtros, limite, desplazamiento)
     except Exception:
         logger.exception("No se pudo consultar el listado de transacciones")
-        return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
+        return RespuestaJSONDecimal(
+            SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503, headers=SIN_CACHE
+        )
     respuesta = ListadoTransacciones(
         total=total,
         limite=limite,
         desplazamiento=desplazamiento,
         transacciones=[ResumenTransaccion.desde_transaccion(fila) for fila in filas],
     )
-    return RespuestaJSONDecimal(respuesta.model_dump())
+    return RespuestaJSONDecimal(respuesta.model_dump(), headers=SIN_CACHE)
 
 
 @router.get(
@@ -189,14 +218,19 @@ async def obtener_transaccion(
         detalle = await repositorio.obtener_detalle(folio_operacion)
     except Exception:
         logger.exception("No se pudo consultar el detalle de %r", folio_operacion)
-        return RespuestaJSONDecimal(SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503)
+        return RespuestaJSONDecimal(
+            SERVICIO_NO_DISPONIBLE.model_dump(), status_code=503, headers=SIN_CACHE
+        )
     if detalle is None:
-        return RespuestaJSONDecimal(TRANSACCION_NO_ENCONTRADA.model_dump(), status_code=404)
+        return RespuestaJSONDecimal(
+            TRANSACCION_NO_ENCONTRADA.model_dump(), status_code=404, headers=SIN_CACHE
+        )
     return RespuestaJSONDecimal(
         DetalleTransaccion.desde_detalle(
             detalle.transaccion,
             detalle.titular_origen,
             detalle.motivo_rechazo,
             detalle.movimientos,
-        ).model_dump()
+        ).model_dump(),
+        headers=SIN_CACHE,
     )

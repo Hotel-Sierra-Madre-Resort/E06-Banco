@@ -1,5 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 
 import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
 import { descargadorPdf } from "@/lib/pdf";
@@ -54,38 +55,59 @@ function respuestaJson(cuerpo: unknown, status = 200): Response {
 }
 
 describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
+  const descriptorClipboardOriginal = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   let wrapperActivo: ReturnType<typeof mount> | null = null;
 
-  function montarBitacora() {
-    wrapperActivo = mount(BitacoraVista, { attachTo: document.body });
-    return wrapperActivo;
+  async function montarBitacora() {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/", name: "transacciones", component: BitacoraVista }],
+    });
+    await router.push("/");
+    await router.isReady();
+    wrapperActivo = mount(BitacoraVista, {
+      attachTo: document.body,
+      global: { plugins: [router] },
+    });
+    return { wrapper: wrapperActivo, router };
   }
 
   afterEach(() => {
     wrapperActivo?.unmount();
     wrapperActivo = null;
+    expect(document.body.style.overflow).toBe("");
     vi.restoreAllMocks();
     document.body.innerHTML = "";
+    if (descriptorClipboardOriginal) {
+      Object.defineProperty(navigator, "clipboard", descriptorClipboardOriginal);
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
-  it("abre FR06-04 por defecto con casillas marcadas, movimientos y descarga PDF por pestaña", async () => {
+  it("abre FR06-04 por defecto con casillas marcadas, copia folio, descarga PDF y sincroniza ?folio=", async () => {
     const detalle = crearDetalleBase();
 
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [crearResumenBase()],
-        }),
-      )
-      .mockResolvedValueOnce(respuestaJson(detalle));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") return respuestaJson(detalle);
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
 
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
     const guardarPdfSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
 
-    const wrapper = montarBitacora();
+    const { wrapper, router } = await montarBitacora();
     await flushPromises();
 
     const botonDetalle = wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]');
@@ -93,8 +115,8 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     await botonDetalle.trigger("click");
     await flushPromises();
 
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(router.currentRoute.value.query.folio).toBe("OP-2026-000101");
+    expect(fetchMock).toHaveBeenCalledWith(
       "/api/transacciones/OP-2026-000101",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
@@ -107,6 +129,12 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     expect(dialogo.text()).toContain("RES-2026-000001");
     expect(dialogo.text()).toContain("15/11/2026");
     expect(dialogo.text()).toContain("09:04:12");
+
+    const btnCopiarFolio = dialogo.get('button[data-testid="boton-copiar-folio-modal"]');
+    await btnCopiarFolio.trigger("click");
+    await flushPromises();
+    expect(writeTextMock).toHaveBeenCalledWith("OP-2026-000101");
+    expect(btnCopiarFolio.text()).toContain("Copiado");
 
     expect(
       dialogo.get('[data-testid="casilla-tipo-TRANSFERENCIA"]').attributes("aria-checked"),
@@ -148,13 +176,19 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
       "FR06-03_RES-2026-000001.pdf",
     );
 
-    // Cierra con Escape y restaura el foco al disparador
+    // Cierra con Escape, limpia ?folio= y restaura el foco al disparador
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await flushPromises();
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(router.currentRoute.value.query.folio).toBeUndefined();
     expect(document.activeElement).toBe(botonDetalle.element);
 
-    wrapper.unmount();
+    // Al reabrir antes de 1.5 s, el estado de copia se reinicia
+    await botonDetalle.trigger("click");
+    await flushPromises();
+    expect(wrapper.get('button[data-testid="boton-copiar-folio-modal"]').text()).toContain(
+      "Copiar folio",
+    );
   });
 
   it("muestra alerta de rechazo, estado sin movimientos y guiones en campos nulos de R06", async () => {
@@ -176,31 +210,32 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
       movimientos: [],
     });
 
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [
-            crearResumenBase({
-              folio_operacion: "OP-2026-000102",
-              folio_solicitud: null,
-              tipo_operacion: "RETIRO",
-              cuenta_origen: null,
-              cuenta_destino: null,
-              importe: null,
-              estatus: "RECHAZADA",
-              codigo_rechazo: "R06",
-              sistema_solicitante: null,
-              concepto: null,
-            }),
-          ],
-        }),
-      )
-      .mockResolvedValueOnce(respuestaJson(detalleR06));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000102") return respuestaJson(detalleR06);
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [
+          crearResumenBase({
+            folio_operacion: "OP-2026-000102",
+            folio_solicitud: null,
+            tipo_operacion: "RETIRO",
+            cuenta_origen: null,
+            cuenta_destino: null,
+            importe: null,
+            estatus: "RECHAZADA",
+            codigo_rechazo: "R06",
+            sistema_solicitante: null,
+            concepto: null,
+          }),
+        ],
+      });
+    });
 
-    const wrapper = montarBitacora();
+    const { wrapper } = await montarBitacora();
     await flushPromises();
 
     await wrapper.get('button[aria-label="Ver detalle de OP-2026-000102"]').trigger("click");
@@ -222,32 +257,32 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
     expect(dialogo.get('[data-testid="fr03-titular-origen"]').text()).toBe("—");
     expect(dialogo.get('[data-testid="fr03-fecha"]').text()).toBe("—");
 
-    // Cierre al hacer clic en el botón cerrar
     await dialogo.get('button[data-testid="cerrar-modal"]').trigger("click");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
 
   it("cierra al hacer clic en el fondo y muestra error cuando el backend responde 404", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [crearResumenBase()],
-        }),
-      )
-      .mockResolvedValueOnce(
-        respuestaJson(
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") {
+        return respuestaJson(
           {
             error: "TRANSACCION_NO_ENCONTRADA",
             mensaje: "No existe la transacción solicitada.",
           },
           404,
-        ),
-      );
+        );
+      }
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
 
-    const wrapper = montarBitacora();
+    const { wrapper } = await montarBitacora();
     await flushPromises();
 
     await wrapper.get("tbody tr").trigger("click");
@@ -261,18 +296,19 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
   });
 
   it("bloquea el scroll del body y atrapa Tab y Shift+Tab dentro del diálogo", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        respuestaJson({
-          total: 1,
-          limite: 100,
-          desplazamiento: 0,
-          transacciones: [crearResumenBase()],
-        }),
-      )
-      .mockResolvedValueOnce(respuestaJson(crearDetalleBase()));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") return respuestaJson(crearDetalleBase());
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
 
-    const wrapper = montarBitacora();
+    const { wrapper } = await montarBitacora();
     await flushPromises();
 
     expect(document.body.style.overflow).toBe("");
@@ -282,22 +318,206 @@ describe("ModalComprobante y formatos oficiales FR06-04 / FR06-03", () => {
 
     expect(document.body.style.overflow).toBe("hidden");
 
-    const botonCerrar = wrapper.get('button[data-testid="cerrar-modal"]').element as HTMLElement;
-    const botonPdf = wrapper.get('button[data-testid="boton-pdf-modal"]').element as HTMLElement;
+    const primero = wrapper.get('button[data-testid="boton-copiar-folio-modal"]')
+      .element as HTMLElement;
+    const ultimo = wrapper.get('button[data-testid="boton-pdf-modal"]').element as HTMLElement;
 
-    botonPdf.focus();
+    ultimo.focus();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
-    expect(document.activeElement).toBe(botonCerrar);
+    expect(document.activeElement).toBe(primero);
 
-    botonCerrar.focus();
+    primero.focus();
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true }),
     );
-    expect(document.activeElement).toBe(botonPdf);
+    expect(document.activeElement).toBe(ultimo);
 
     await wrapper.get('button[data-testid="cerrar-modal"]').trigger("click");
     expect(document.body.style.overflow).toBe("");
+  });
+
+  it("si falla copiar el folio lo muestra en el botón y lo anuncia", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") return respuestaJson(crearDetalleBase());
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denegado")) },
+      configurable: true,
+    });
+
+    const { wrapper } = await montarBitacora();
+    await flushPromises();
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+
+    const dialogo = wrapper.get('[role="dialog"]');
+    await dialogo.get('button[data-testid="boton-copiar-folio-modal"]').trigger("click");
+    await flushPromises();
+
+    expect(dialogo.get('button[data-testid="boton-copiar-folio-modal"]').text()).toContain(
+      "No se pudo copiar",
+    );
+    expect(dialogo.get('span.sr-only[role="status"]').text()).toBe("No se pudo copiar el folio");
+  });
+
+  it("aborta petición previa, descarta respuesta tardía al cambiar folio y restaura scroll al desmontar", async () => {
+    const senales: AbortSignal[] = [];
+    const resolvedores: ((r: Response) => void)[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      if (ruta.startsWith("/api/transacciones/")) {
+        const signal = init?.signal as AbortSignal;
+        senales.push(signal);
+        return new Promise((resolve) => resolvedores.push(resolve));
+      }
+      return Promise.resolve(
+        respuestaJson({
+          total: 2,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [
+            crearResumenBase(),
+            crearResumenBase({ folio_operacion: "OP-2026-000102" }),
+          ],
+        }),
+      );
+    });
+
+    const { wrapper, router } = await montarBitacora();
+    await flushPromises();
+
+    await router.replace({ query: { folio: "OP-2026-000101" } });
+    await flushPromises();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(senales[0]?.aborted).toBe(false);
+
+    await router.replace({ query: { folio: "OP-2026-000102" } });
+    await flushPromises();
+    expect(senales[0]?.aborted).toBe(true);
+
+    resolvedores[1]?.(
+      respuestaJson(
+        crearDetalleBase({
+          folio_operacion: "OP-2026-000102",
+          titular_origen: "Titular Segundo",
+        }),
+      ),
+    );
+    await flushPromises();
+    resolvedores[0]?.(
+      respuestaJson(
+        crearDetalleBase({
+          folio_operacion: "OP-2026-000101",
+          titular_origen: "Titular Tardío",
+        }),
+      ),
+    );
+    await flushPromises();
+
+    const dialogo = wrapper.get('[role="dialog"]');
+    await dialogo.get('button[data-testid="tab-fr0603"]').trigger("click");
+    expect(dialogo.get('[data-testid="fr03-titular-origen"]').text()).toBe("Titular Segundo");
 
     wrapper.unmount();
+    wrapperActivo = null;
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("muestra error al fallar el PDF del modal y alerta ante 503 al consultar detalle", async () => {
+    let detalleFalla = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/transacciones/OP-2026-000101") {
+        return detalleFalla
+          ? respuestaJson({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "BD caída" }, 503)
+          : respuestaJson(crearDetalleBase());
+      }
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        transacciones: [crearResumenBase()],
+      });
+    });
+    vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+
+    const { wrapper } = await montarBitacora();
+    await flushPromises();
+
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+
+    const dialogo = wrapper.get('[role="dialog"]');
+    await dialogo.get('button[data-testid="boton-pdf-modal"]').trigger("click");
+    await flushPromises();
+    expect(dialogo.text()).toContain("No se pudo generar el PDF del formato.");
+
+    await dialogo.get('button[data-testid="cerrar-modal"]').trigger("click");
+    await flushPromises();
+
+    detalleFalla = true;
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain("BD caída");
+  });
+
+  it("aborta petición en vuelo al desmontar y muestra mensaje genérico ante error de red", async () => {
+    let senalDetalle: AbortSignal | undefined;
+    let errorRed = false;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      if (ruta.startsWith("/api/transacciones/")) {
+        if (errorRed) return Promise.reject(new TypeError("Failed to fetch"));
+        senalDetalle = init?.signal as AbortSignal;
+        return new Promise<Response>(() => {});
+      }
+      return Promise.resolve(
+        respuestaJson({
+          total: 1,
+          limite: 100,
+          desplazamiento: 0,
+          transacciones: [crearResumenBase()],
+        }),
+      );
+    });
+
+    const { wrapper } = await montarBitacora();
+    await flushPromises();
+
+    await wrapper.get('button[aria-label="Ver detalle de OP-2026-000101"]').trigger("click");
+    await flushPromises();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(senalDetalle?.aborted).toBe(false);
+
+    wrapper.unmount();
+    wrapperActivo = null;
+    expect(senalDetalle?.aborted).toBe(true);
+    expect(document.body.style.overflow).toBe("");
+
+    errorRed = true;
+    const segunda = await montarBitacora();
+    await flushPromises();
+    await segunda.wrapper
+      .get('button[aria-label="Ver detalle de OP-2026-000101"]')
+      .trigger("click");
+    await flushPromises();
+    expect(segunda.wrapper.get('[role="dialog"] [role="alert"]').text()).toContain(
+      "No se pudo consultar el detalle de la transacción.",
+    );
   });
 });

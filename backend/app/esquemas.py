@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import simplejson
 from fastapi.responses import JSONResponse
@@ -201,6 +201,17 @@ class DetalleTransaccion(ResumenTransaccion):
         )
 
 
+class EstadoSalud(BaseModel):
+    estatus: Literal["ok"]
+    base_de_datos: Literal["ok"]
+
+
 class Error(BaseModel):
     error: str
     mensaje: str
+
+
+SERVICIO_NO_DISPONIBLE = Error(
+    error="SERVICIO_NO_DISPONIBLE",
+    mensaje="El servicio no está disponible; intente de nuevo más tarde.",
+)

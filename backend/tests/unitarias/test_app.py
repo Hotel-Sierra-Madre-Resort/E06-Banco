@@ -32,6 +32,18 @@ async def test_openapi_identifica_al_servicio(configuracion):
     assert esquema["info"]["title"] == "API de Transacciones Bancarias (E6 · BCO)"
 
 
+async def test_openapi_publica_desde_y_hasta_como_fechas_opcionales(configuracion):
+    async with cliente_para(configuracion) as cliente:
+        esquema = (await cliente.get("/openapi.json")).json()
+
+    parametros = {p["name"]: p for p in esquema["paths"]["/api/transacciones"]["get"]["parameters"]}
+    for nombre in ("desde", "hasta"):
+        assert parametros[nombre]["in"] == "query"
+        assert parametros[nombre]["required"] is False
+        tipos = parametros[nombre]["schema"]["anyOf"]
+        assert {"type": "string", "format": "date"} in tipos
+
+
 async def test_cors_permite_un_origen_configurado():
     configuracion = Configuracion(
         _env_file=None, url_bd=URL_VALIDA, origenes_cors=["https://bitacora.example"]

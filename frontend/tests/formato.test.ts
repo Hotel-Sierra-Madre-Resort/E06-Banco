@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CODIGOS_RECHAZO,
   SISTEMAS_SOLICITANTES,
   etiquetaEstatus,
   etiquetaTipoMovimiento,
   etiquetaTipoOperacion,
   formatearFechaHoraTabla,
   formatearFechaSolo,
+  formatearHoraActualizacion,
   formatearHoraSolo,
   formatearImporte,
 } from "@/lib/formato";
@@ -46,5 +48,7 @@ describe("formateadores del dominio", () => {
     expect(etiquetaTipoMovimiento("DEPOSITO")).toBe("Depósito");
 
     expect(SISTEMAS_SOLICITANTES).toEqual(["RES", "VST", "VGS", "SRE", "SPA", "GEE", "GJA", "CIO"]);
+    expect(CODIGOS_RECHAZO).toEqual(["R01", "R02", "R03", "R04", "R05", "R06"]);
+    expect(formatearHoraActualizacion(new Date("2026-11-15T16:04:12Z"))).toBe("09:04:12");
   });
 });

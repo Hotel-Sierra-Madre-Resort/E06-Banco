@@ -9,6 +9,7 @@ import {
   exportarBitacoraPdf,
   exportarFR0603Pdf,
   exportarFR0604Pdf,
+  resumirFiltrosActivos,
 } from "@/lib/pdf";
 
 function crearResumen(indice: number, sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
@@ -79,6 +80,16 @@ describe("exportación PDF de la bitácora", () => {
     );
     const textoMultilinea = extraerTextoPdf(docMultilinea);
     expect(textoMultilinea).toContain("Linea 1 Linea 2");
+
+    expect(
+      resumirFiltrosActivos({
+        q: "SMR",
+        estatus: "RECHAZADA",
+        codigo_rechazo: "R03",
+        desde: "2026-11-01",
+        hasta: "2026-11-30",
+      }),
+    ).toBe('Búsqueda: "SMR" · Estatus: Rechazada · Código: R03 · Desde: 2026-11-01 · Hasta: 2026-11-30');
   });
 
   it("pagina automáticamente cuando el listado visible excede una hoja", () => {
@@ -95,6 +106,25 @@ describe("exportación PDF de la bitácora", () => {
     );
 
     expect(documento.getNumberOfPages()).toBeGreaterThanOrEqual(2);
+  });
+
+  it("indica en el encabezado qué parte del listado se exporta", () => {
+    const sinFiltros = { q: "", estatus: "", tipo_operacion: "", sistema_solicitante: "" } as const;
+    const fecha = new Date("2026-11-30T15:30:00-07:00");
+
+    const parcial = extraerTextoPdf(
+      construirPdfBitacora([crearResumen(1)], sinFiltros, fecha, {
+        total: 300,
+        paginaActual: 3,
+        totalPaginas: 12,
+      }),
+    );
+    const sinPosicion = extraerTextoPdf(construirPdfBitacora([crearResumen(1)], sinFiltros, fecha));
+
+    expect(parcial).toContain("Registros exportados: 1 de 300");
+    expect(parcial).toContain("gina 3 de 12 del listado");
+    expect(sinPosicion).toContain("Registros exportados: 1");
+    expect(sinPosicion).not.toContain("del listado");
   });
 
   it("descarga el archivo bitacora_transacciones_<YYYY-MM-DD>.pdf usando fecha Hermosillo", () => {

@@ -5,10 +5,7 @@ import pytest
 import simplejson
 from sqlalchemy import insert
 
-from app.configuracion import Configuracion
-from app.main import crear_app
 from app.modelos import Base
-from tests.integracion.contrato import cliente_que_valida_el_contrato
 from tests.integracion.datos import HOTEL, MARIANA, URL, enviar, solicitud
 
 TABLA_TRANSACCION = Base.metadata.tables["transaccion"]
@@ -183,6 +180,132 @@ async def test_filtra_por_estatus_tipo_sistema_y_combinados(cliente, motor):
     assert [x["folio_operacion"] for x in r_combinado.json()["transacciones"]] == ["OP-2026-000002"]
 
 
+async def test_filtra_por_codigo_rechazo_y_combinado(cliente, motor):
+    await sembrar_transacciones(
+        motor,
+        [
+            fila_transaccion(
+                "OP-2026-000001",
+                datetime(2026, 11, 20, 9, 0, 0),
+                sistema="RES",
+                estatus="APROBADA",
+            ),
+            fila_transaccion(
+                "OP-2026-000002",
+                datetime(2026, 11, 20, 10, 0, 0),
+                sistema="SPA",
+                estatus="RECHAZADA",
+                codigo_rechazo="R03",
+            ),
+            fila_transaccion(
+                "OP-2026-000003",
+                datetime(2026, 11, 20, 11, 0, 0),
+                sistema="RES",
+                estatus="RECHAZADA",
+                codigo_rechazo="R03",
+            ),
+            fila_transaccion(
+                "OP-2026-000004",
+                datetime(2026, 11, 20, 12, 0, 0),
+                sistema="SPA",
+                estatus="RECHAZADA",
+                codigo_rechazo="R01",
+            ),
+        ],
+    )
+
+    solo_r03 = await cliente.get(URL, params={"codigo_rechazo": "R03"})
+    combinado = await cliente.get(
+        URL, params={"codigo_rechazo": "R03", "sistema_solicitante": "SPA", "estatus": "RECHAZADA"}
+    )
+
+    assert [x["folio_operacion"] for x in solo_r03.json()["transacciones"]] == [
+        "OP-2026-000003",
+        "OP-2026-000002",
+    ]
+    assert [x["folio_operacion"] for x in combinado.json()["transacciones"]] == ["OP-2026-000002"]
+
+    aprobada_con_codigo = await cliente.get(
+        URL, params={"estatus": "APROBADA", "codigo_rechazo": "R03"}
+    )
+    assert aprobada_con_codigo.status_code == 200
+    assert aprobada_con_codigo.json()["total"] == 0
+
+
+async def test_filtra_por_rango_de_fechas_en_bordes_del_dia(cliente, motor):
+    await sembrar_transacciones(
+        motor,
+        [
+            fila_transaccion("OP-2026-000001", datetime(2026, 11, 19, 23, 59, 59)),
+            fila_transaccion("OP-2026-000002", datetime(2026, 11, 20, 0, 0, 0)),
+            fila_transaccion("OP-2026-000003", datetime(2026, 11, 21, 23, 59, 59)),
+            fila_transaccion("OP-2026-000004", datetime(2026, 11, 22, 0, 0, 0)),
+        ],
+    )
+
+    desde_solo = await cliente.get(URL, params={"desde": "2026-11-20"})
+    hasta_solo = await cliente.get(URL, params={"hasta": "2026-11-21"})
+    rango = await cliente.get(URL, params={"desde": "2026-11-20", "hasta": "2026-11-21"})
+
+    assert [x["folio_operacion"] for x in desde_solo.json()["transacciones"]] == [
+        "OP-2026-000004",
+        "OP-2026-000003",
+        "OP-2026-000002",
+    ]
+    assert [x["folio_operacion"] for x in hasta_solo.json()["transacciones"]] == [
+        "OP-2026-000003",
+        "OP-2026-000002",
+        "OP-2026-000001",
+    ]
+    assert [x["folio_operacion"] for x in rango.json()["transacciones"]] == [
+        "OP-2026-000003",
+        "OP-2026-000002",
+    ]
+
+    limite_max = await cliente.get(URL, params={"hasta": "9999-12-31"})
+    assert limite_max.status_code == 200
+    assert limite_max.json()["total"] == 4
+
+
+async def test_rango_de_un_solo_dia_incluye_hasta_el_ultimo_microsegundo(cliente, motor):
+    await sembrar_transacciones(
+        motor,
+        [
+            fila_transaccion("OP-2026-000001", datetime(2026, 11, 19, 23, 59, 59, 999999)),
+            fila_transaccion("OP-2026-000002", datetime(2026, 11, 20, 0, 0, 0)),
+            fila_transaccion("OP-2026-000003", datetime(2026, 11, 20, 23, 59, 59, 999999)),
+            fila_transaccion("OP-2026-000004", datetime(2026, 11, 21, 0, 0, 0)),
+        ],
+    )
+
+    respuesta = await cliente.get(URL, params={"desde": "2026-11-20", "hasta": "2026-11-20"})
+
+    assert [x["folio_operacion"] for x in respuesta.json()["transacciones"]] == [
+        "OP-2026-000003",
+        "OP-2026-000002",
+    ]
+
+
+async def test_rango_invertido_indica_el_parametro_desde(cliente):
+    respuesta = await cliente.get(URL, params={"desde": "2026-11-25", "hasta": "2026-11-20"})
+
+    assert respuesta.status_code == 422
+    [detalle] = respuesta.json()["detail"]
+    assert detalle["loc"] == ["query", "desde"]
+    assert "posterior" in detalle["msg"]
+
+
+async def test_lecturas_no_se_guardan_en_cache(cliente, cuentas_del_pr8):
+    aprobada = await enviar(cliente, solicitud())
+
+    listado = await cliente.get(URL)
+    detalle = await cliente.get(f"{URL}/{aprobada.json()['folio_operacion']}")
+    inexistente = await cliente.get(f"{URL}/OP-2026-999999")
+
+    for respuesta in (listado, detalle, inexistente):
+        assert respuesta.headers["cache-control"] == "no-store"
+
+
 async def test_paginacion_y_total_consistente(cliente, motor):
     filas = [
         fila_transaccion(f"OP-2026-00000{i}", datetime(2026, 11, 20, 10, i, 0)) for i in range(1, 6)
@@ -213,6 +336,10 @@ async def test_paginacion_y_total_consistente(cliente, motor):
         {"estatus": "PENDIENTE"},
         {"tipo_operacion": "PAGO"},
         {"sistema_solicitante": "XXX"},
+        {"codigo_rechazo": "R99"},
+        {"desde": "no-es-fecha"},
+        {"hasta": "2026-13-40"},
+        {"desde": "2026-11-25", "hasta": "2026-11-20"},
     ],
 )
 async def test_parametros_invalidos_responden_422(cliente, params):
@@ -221,23 +348,11 @@ async def test_parametros_invalidos_responden_422(cliente, params):
     assert respuesta.status_code == 422
 
 
-@pytest.fixture
-async def cliente_sin_bd():
-    sin_bd = Configuracion(
-        _env_file=None, url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas"
-    )
-    app = crear_app(sin_bd)
-    try:
-        async with cliente_que_valida_el_contrato(app) as cliente_local:
-            yield cliente_local
-    finally:
-        await app.state.motor.dispose()
-
-
 async def test_listado_con_bd_caida_responde_503(cliente_sin_bd):
     respuesta = await cliente_sin_bd.get(URL)
 
     assert respuesta.status_code == 503
+    assert respuesta.headers["cache-control"] == "no-store"
     assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
 
 
@@ -415,4 +530,5 @@ async def test_detalle_con_bd_caida_responde_503(cliente_sin_bd):
     respuesta = await cliente_sin_bd.get(f"{URL}/OP-2026-000001")
 
     assert respuesta.status_code == 503
+    assert respuesta.headers["cache-control"] == "no-store"
     assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
