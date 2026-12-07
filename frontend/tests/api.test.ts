@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { crearAjuste } from "@/api/ajustes";
 import {
   listarCuentas,
   obtenerDetalleCuenta,
@@ -302,5 +303,114 @@ describe("clientes API del frontend", () => {
       codigo: "SERVICIO_NO_DISPONIBLE",
       estadoHttp: 503,
     });
+  });
+
+  it("crearAjuste envía POST /api/ajustes con Bearer y propaga 401/404/422/429/503", async () => {
+    const comprobante = {
+      folio_operacion: "OP-2026-000501",
+      folio_solicitud: "BCO-2026-000501",
+      fecha_hora: "2026-12-07T12:00:00-07:00",
+      tipo_operacion: "DEPOSITO",
+      cuenta_origen: "7044102836",
+      cuenta_destino: "7044102836",
+      importe: 500,
+      estatus: "APROBADA",
+      codigo_rechazo: null,
+      sistema_solicitante: "BCO",
+      concepto: "Recarga de fondos",
+      titular_origen: "Regina Castañeda Olvera",
+      motivo_rechazo: null,
+      fecha_hora_solicitud: "2026-12-07T12:00:00-07:00",
+      movimientos: [
+        {
+          tipo_movimiento: "DEPOSITO",
+          numero_cuenta: "7044102836",
+          importe: 500,
+          saldo_resultante: 50500,
+        },
+      ],
+    };
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(comprobante), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "NO_AUTORIZADO", mensaje: "Clave inválida." }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "CUENTA_NO_ENCONTRADA", mensaje: "No existe." }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "SOLICITUD_INVALIDA", mensaje: "Datos inválidos." }), {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "LIMITE_EXCEDIDO", mensaje: "Muy rápido." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: "VENTANILLA_DESHABILITADA", mensaje: "Sin clave." }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const controlador = new AbortController();
+    const respuesta = await crearAjuste(
+      {
+        numero_cuenta: "7044102836",
+        tipo: "DEPOSITO",
+        importe: 500,
+        concepto: "Recarga de fondos",
+      },
+      "mi-clave-secreta-de-32-caracteres",
+      controlador.signal,
+    );
+
+    expect(respuesta).toEqual(comprobante);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/ajustes", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer mi-clave-secreta-de-32-caracteres",
+      },
+      body: JSON.stringify({
+        numero_cuenta: "7044102836",
+        tipo: "DEPOSITO",
+        importe: 500,
+        concepto: "Recarga de fondos",
+      }),
+      signal: controlador.signal,
+    });
+
+    for (const [codigo, status] of [
+      ["NO_AUTORIZADO", 401],
+      ["CUENTA_NO_ENCONTRADA", 404],
+      ["SOLICITUD_INVALIDA", 422],
+      ["LIMITE_EXCEDIDO", 429],
+      ["VENTANILLA_DESHABILITADA", 503],
+    ] as const) {
+      await expect(
+        crearAjuste(
+          { numero_cuenta: "7044102836", tipo: "DEPOSITO", importe: 500, concepto: "Prueba" },
+          "clave",
+        ),
+      ).rejects.toMatchObject({ codigo, estadoHttp: status });
+    }
   });
 });
