@@ -2,7 +2,7 @@
 import { Search, X } from "lucide-vue-next";
 
 import type { OrigenTransaccion, TipoMovimiento, TipoOperacion } from "@/api/transacciones";
-import { ORIGENES_TRANSACCION, etiquetaOrigen } from "@/lib/formato";
+import { ORIGENES_TRANSACCION, etiquetaCargoAbono, etiquetaOrigen } from "@/lib/formato";
 import type { EstadoFiltrosMovimientos } from "@/lib/queryMovimientos";
 
 defineProps<{
@@ -22,6 +22,15 @@ const emit = defineEmits<{
   "actualizar:hasta": [valor: string];
   limpiar: [];
 }>();
+
+function manejarEntradaCuenta(evento: Event): void {
+  const input = evento.target as HTMLInputElement;
+  const limpio = input.value.replace(/\D/g, "").slice(0, 10);
+  if (input.value !== limpio) {
+    input.value = limpio;
+  }
+  emit("actualizar:numeroCuenta", limpio);
+}
 </script>
 
 <template>
@@ -53,7 +62,7 @@ const emit = defineEmits<{
         placeholder="Cuenta (10 dígitos)"
         :value="filtros.numero_cuenta"
         class="h-9 w-40 rounded-md border border-border bg-background px-2.5 font-mono text-sm text-foreground placeholder:font-sans placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-        @input="emit('actualizar:numeroCuenta', ($event.target as HTMLInputElement).value)"
+        @input="manejarEntradaCuenta"
       />
 
       <select
@@ -69,8 +78,8 @@ const emit = defineEmits<{
         "
       >
         <option value="">Todo movimiento</option>
-        <option value="DEPOSITO">Abono</option>
-        <option value="RETIRO">Cargo</option>
+        <option value="DEPOSITO">{{ etiquetaCargoAbono("DEPOSITO") }}</option>
+        <option value="RETIRO">{{ etiquetaCargoAbono("RETIRO") }}</option>
       </select>
 
       <select

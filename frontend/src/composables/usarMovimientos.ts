@@ -62,9 +62,15 @@ export function usarMovimientos() {
     return siguienteDesplazamiento < total.value && siguienteDesplazamiento <= MAX_DESPLAZAMIENTO;
   });
 
+  function numeroCuentaParaUrl(): string {
+    return filtros.numero_cuenta === "" || CUENTA_EXACTA_RE.test(filtros.numero_cuenta)
+      ? filtros.numero_cuenta
+      : filtrosAplicados.value.numero_cuenta;
+  }
+
   function estadoActual(): EstadoMovimientosUrl {
     return {
-      filtros: { ...filtros },
+      filtros: { ...filtros, numero_cuenta: numeroCuentaParaUrl() },
       limite: limite.value,
       desplazamiento: desplazamiento.value,
       folio: folioUrl.value,
@@ -177,10 +183,9 @@ export function usarMovimientos() {
 
   function actualizarNumeroCuenta(valor: string): void {
     const limpio = valor.replace(/\D/g, "").slice(0, 10);
-    const anterior = filtros.numero_cuenta;
     filtros.numero_cuenta = limpio;
     if (limpio === "" || CUENTA_EXACTA_RE.test(limpio)) {
-      if (limpio === "" && !CUENTA_EXACTA_RE.test(anterior)) {
+      if (limpio === "" && filtrosAplicados.value.numero_cuenta === "") {
         return;
       }
       cancelarTemporizador();

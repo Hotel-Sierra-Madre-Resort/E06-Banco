@@ -2,6 +2,7 @@ import { jsPDF } from "jspdf";
 
 import type { DetalleTransaccion } from "@/api/transacciones";
 import {
+  etiquetaOrigen,
   etiquetaTipoMovimiento,
   formatearFechaSolo,
   formatearHoraSolo,
@@ -213,7 +214,10 @@ export function construirPdfFR0603(detalle: DetalleTransaccion): jsPDF {
     y,
     mitad,
     altoFila,
-    ["SISTEMA SOLICITANTE:", detalle.sistema_solicitante ?? "—"],
+    [
+      "SISTEMA SOLICITANTE:",
+      detalle.sistema_solicitante ? etiquetaOrigen(detalle.sistema_solicitante) : "—",
+    ],
     ["HORA:", formatearHoraSolo(detalle.fecha_hora_solicitud)],
   );
 

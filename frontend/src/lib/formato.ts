@@ -182,6 +182,10 @@ export function etiquetaTipoMovimiento(tipo: TipoMovimiento): string {
   return ETIQUETAS_TIPO_MOVIMIENTO[tipo];
 }
 
+export function etiquetaCargoAbono(tipo: TipoMovimiento): string {
+  return tipo === "DEPOSITO" ? "Abono" : "Cargo";
+}
+
 export function etiquetaTipoCliente(tipo: TipoCliente): string {
   return tipo === "COMERCIAL" ? "Comercial" : "General";
 }

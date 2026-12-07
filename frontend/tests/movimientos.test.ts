@@ -103,13 +103,13 @@ describe("MovimientosVista (libro de movimientos)", () => {
       /Actualizado \d{2}:\d{2}:\d{2}/,
     );
     expect(wrapper.text()).toContain("2 registros");
-    expect(wrapper.get('[data-testid="cargo-OP-2026-000101"]').text()).toBe("-$500.00");
+    expect(wrapper.get('[data-testid="cargo-OP-2026-000101-RETIRO"]').text()).toBe("-$500.00");
     expect(wrapper.text()).toContain("$1,250.00");
     expect(wrapper.text()).toContain("Banco");
     expect(wrapper.find('a[href="/cuentas/6620318475"]').exists()).toBe(true);
     expect(wrapper.text()).toContain("Ángel Antonio Apáez Acuña");
 
-    await wrapper.get('button[data-testid="folio-mov-OP-2026-000101"]').trigger("click");
+    await wrapper.get('button[data-testid="folio-mov-OP-2026-000101-RETIRO"]').trigger("click");
     await flushPromises();
 
     expect(router.currentRoute.value.query.folio).toBe("OP-2026-000101");
@@ -261,5 +261,95 @@ describe("MovimientosVista (libro de movimientos)", () => {
     const { wrapper } = await montarMovimientos();
     expect(wrapper.get('button[data-testid="boton-descargar-csv"]').attributes("disabled")).toBeDefined();
     expect(wrapper.get('button[data-testid="boton-exportar-pdf"]').attributes("disabled")).toBeDefined();
+  });
+
+  it("limpia filtro de cuenta al borrar paso a paso, sanea entrada no numérica y preserva filtro en modal", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const texto = String(url);
+      if (texto === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (texto.startsWith("/api/transacciones/")) {
+        return respuestaJson({
+          ...crearTransaccion({ folio_operacion: "OP-2026-000101" }),
+          titular_origen: "Ángel Antonio Apáez Acuña",
+          motivo_rechazo: null,
+          fecha_hora_solicitud: "2026-12-03T16:49:30-07:00",
+          movimientos: [],
+        });
+      }
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        movimientos: [crearMovimientoLibro()],
+      });
+    });
+
+    const { wrapper, router } = await montarMovimientos();
+    const inputCuenta = wrapper.get('input[data-testid="filtro-cuenta"]');
+    const elementoInput = inputCuenta.element as HTMLInputElement;
+
+    // Caracteres no numéricos no permanecen en el DOM del input.
+    await inputCuenta.setValue("abc");
+    expect(elementoInput.value).toBe("");
+    expect(llamadasMovimientos(fetchMock)).toHaveLength(1);
+
+    // Filtrar con 10 dígitos, editar parcialmente y abrir modal debe preservar numero_cuenta en URL.
+    await inputCuenta.setValue("6620318475");
+    await flushPromises();
+    expect(router.currentRoute.value.query.numero_cuenta).toBe("6620318475");
+    expect(llamadasMovimientos(fetchMock)).toHaveLength(2);
+
+    await inputCuenta.setValue("66203");
+    await flushPromises();
+    expect(llamadasMovimientos(fetchMock)).toHaveLength(2);
+
+    await wrapper.get('button[data-testid="folio-mov-OP-2026-000101-RETIRO"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({
+      numero_cuenta: "6620318475",
+      folio: "OP-2026-000101",
+    });
+
+    // Cerrar modal y borrar hasta vacío desde un estado parcialmente editado debe recargar sin filtro.
+    await inputCuenta.setValue("");
+    await flushPromises();
+    expect(llamadasMovimientos(fetchMock)).toHaveLength(3);
+    expect(llamadasMovimientos(fetchMock).at(-1)).toBe(
+      "/api/movimientos?limite=100&desplazamiento=0",
+    );
+    expect(router.currentRoute.value.query.numero_cuenta).toBeUndefined();
+  });
+
+  it("renderiza ambos movimientos de una transferencia con data-testid únicos", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url) === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      return respuestaJson({
+        total: 2,
+        limite: 100,
+        desplazamiento: 0,
+        movimientos: [
+          crearMovimientoLibro({
+            folio_operacion: "OP-2026-000300",
+            numero_cuenta: "6620318475",
+            tipo_movimiento: "RETIRO",
+            contraparte: "2047391856",
+          }),
+          crearMovimientoLibro({
+            folio_operacion: "OP-2026-000300",
+            numero_cuenta: "2047391856",
+            titular: "Consultoría Tech",
+            tipo_movimiento: "DEPOSITO",
+            contraparte: "6620318475",
+          }),
+        ],
+      });
+    });
+
+    const { wrapper } = await montarMovimientos();
+    expect(wrapper.findAll("tbody tr")).toHaveLength(2);
+    expect(wrapper.find('[data-testid="folio-mov-OP-2026-000300-RETIRO"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="folio-mov-OP-2026-000300-DEPOSITO"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="cargo-OP-2026-000300-RETIRO"]').text()).toBe("-$500.00");
+    expect(wrapper.get('[data-testid="cargo-OP-2026-000300-DEPOSITO"]').text()).toBe("");
   });
 });

@@ -220,6 +220,15 @@ describe("exportación PDF de la bitácora", () => {
     const pdf03R06 = extraerTextoPdf(construirPdfFR0603(retiroR06));
     expect(pdf03R06.startsWith("%PDF-")).toBe(true);
 
+    const pdf03Banco = extraerTextoPdf(
+      construirPdfFR0603({
+        ...aprobada,
+        folio_solicitud: "BCO-2026-000001",
+        sistema_solicitante: "BCO",
+      }),
+    );
+    expect(pdf03Banco).toContain("Banco");
+
     const textosLargos: DetalleTransaccion = {
       ...aprobada,
       titular_origen: `${"Nombre Largo Hotel Sierra Madre ".repeat(3)}Final`,

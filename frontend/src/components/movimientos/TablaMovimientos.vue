@@ -127,7 +127,7 @@ const emit = defineEmits<{
             <td class="px-3.5 py-2.5 whitespace-nowrap">
               <button
                 type="button"
-                :data-testid="`folio-mov-${mov.folio_operacion}`"
+                :data-testid="`folio-mov-${mov.folio_operacion}-${mov.tipo_movimiento}`"
                 class="font-mono text-xs font-medium text-foreground underline decoration-border underline-offset-3 hover:decoration-foreground"
                 @click="emit('seleccionar', mov.folio_operacion)"
               >
@@ -175,7 +175,7 @@ const emit = defineEmits<{
               <span v-else class="text-muted-foreground">—</span>
             </td>
             <td
-              :data-testid="`cargo-${mov.folio_operacion}`"
+              :data-testid="`cargo-${mov.folio_operacion}-${mov.tipo_movimiento}`"
               class="cifra-tabular px-3.5 py-2.5 text-right whitespace-nowrap text-destructive"
             >
               {{ mov.tipo_movimiento === "RETIRO" ? formatearCargo(mov.importe) : "" }}

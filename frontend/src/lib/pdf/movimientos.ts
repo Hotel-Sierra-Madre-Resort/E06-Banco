@@ -2,6 +2,7 @@ import { jsPDF } from "jspdf";
 
 import type { FiltrosMovimientos, MovimientoLibro } from "@/api/movimientos";
 import {
+  etiquetaCargoAbono,
   etiquetaOrigen,
   etiquetaTipoOperacion,
   formatearCargo,
@@ -89,7 +90,7 @@ export function resumirFiltrosMovimientos(filtros: FiltrosMovimientos): string {
   if (filtros.q?.trim()) activos.push(`Búsqueda: "${filtros.q.trim()}"`);
   if (filtros.numero_cuenta?.trim()) activos.push(`Cuenta: ${filtros.numero_cuenta.trim()}`);
   if (filtros.tipo_movimiento) {
-    activos.push(`Movimiento: ${filtros.tipo_movimiento === "DEPOSITO" ? "Abono" : "Cargo"}`);
+    activos.push(`Movimiento: ${etiquetaCargoAbono(filtros.tipo_movimiento)}`);
   }
   if (filtros.tipo_operacion) {
     activos.push(`Operación: ${etiquetaTipoOperacion(filtros.tipo_operacion)}`);
