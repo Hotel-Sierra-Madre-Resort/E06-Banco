@@ -5,6 +5,7 @@ import {
   obtenerDetalleCuenta,
   listarMovimientosCuenta,
 } from "@/api/cuentas";
+import { listarMovimientos } from "@/api/movimientos";
 import { obtenerResumen } from "@/api/resumen";
 import { consultarSalud } from "@/api/salud";
 import {
@@ -228,6 +229,76 @@ describe("clientes API del frontend", () => {
     expect(urlMovs.searchParams.get("desplazamiento")).toBe("50");
 
     await expect(listarMovimientosCuenta("6620318475", {})).rejects.toMatchObject({
+      codigo: "SERVICIO_NO_DISPONIBLE",
+      estadoHttp: 503,
+    });
+  });
+
+  it("listarMovimientos serializa filtros, omite vacíos, pasa AbortSignal y propaga 422/503", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ total: 0, limite: 50, desplazamiento: 50, movimientos: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ total: 0, limite: 100, desplazamiento: 0, movimientos: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "Sin BD." }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    const controlador = new AbortController();
+    await listarMovimientos(
+      {
+        q: "  recarga ",
+        numero_cuenta: "6620318475",
+        tipo_movimiento: "DEPOSITO",
+        tipo_operacion: "DEPOSITO",
+        sistema_solicitante: "BCO",
+        desde: "2026-12-01",
+        hasta: "2026-12-06",
+        limite: 50,
+        desplazamiento: 50,
+      },
+      controlador.signal,
+    );
+
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://localhost");
+    expect(url.pathname).toBe("/api/movimientos");
+    expect(url.searchParams.get("q")).toBe("recarga");
+    expect(url.searchParams.get("numero_cuenta")).toBe("6620318475");
+    expect(url.searchParams.get("tipo_movimiento")).toBe("DEPOSITO");
+    expect(url.searchParams.get("tipo_operacion")).toBe("DEPOSITO");
+    expect(url.searchParams.get("sistema_solicitante")).toBe("BCO");
+    expect(url.searchParams.get("desde")).toBe("2026-12-01");
+    expect(url.searchParams.get("hasta")).toBe("2026-12-06");
+    expect(url.searchParams.get("limite")).toBe("50");
+    expect(url.searchParams.get("desplazamiento")).toBe("50");
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual({ signal: controlador.signal });
+
+    await listarMovimientos({
+      q: "   ",
+      numero_cuenta: "",
+      tipo_movimiento: "",
+      tipo_operacion: "",
+      sistema_solicitante: "",
+      desde: "",
+      hasta: "",
+    });
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
+      "/api/movimientos?limite=100&desplazamiento=0",
+    );
+
+    await expect(listarMovimientos()).rejects.toMatchObject({
       codigo: "SERVICIO_NO_DISPONIBLE",
       estadoHttp: 503,
     });
