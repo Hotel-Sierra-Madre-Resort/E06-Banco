@@ -289,7 +289,7 @@
       ],
       "request": {
         "method": "POST",
-        "description": "La cuenta de saldo bajo de RES tiene 100.00.",
+        "description": "Importe máximo permitido: supera el saldo de la cuenta con fondos de RES.",
         "header": [
           {
             "key": "Content-Type",
@@ -298,7 +298,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"4185092736\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1000.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 9999999999.99,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
