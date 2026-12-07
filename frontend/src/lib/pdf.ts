@@ -13,6 +13,7 @@ import {
   etiquetaTipoCliente,
   etiquetaTipoMovimiento,
   etiquetaTipoOperacion,
+  formatearCargo,
   formatearFechaArchivo,
   formatearFechaCalendario,
   formatearFechaHoraTabla,
@@ -764,7 +765,7 @@ export const COLUMNAS_ESTADO_CUENTA: readonly ColumnaEstadoCuentaPdf[] = [
     titulo: "Cargo",
     ancho: 19,
     alineacion: "right",
-    obtenerValor: (item) => (item.tipo_movimiento === "RETIRO" ? formatearImporte(item.importe) : ""),
+    obtenerValor: (item) => (item.tipo_movimiento === "RETIRO" ? formatearCargo(item.importe) : ""),
   },
   {
     titulo: "Abono",

@@ -10,6 +10,7 @@ import {
   formatearFechaSolo,
   formatearHoraActualizacion,
   formatearHoraSolo,
+  formatearCargo,
   formatearImporte,
 } from "@/lib/formato";
 
@@ -19,6 +20,8 @@ describe("formateadores del dominio", () => {
     expect(formatearImporte(0.5)).toBe("$0.50");
     expect(formatearImporte(1234567.89)).toBe("$1,234,567.89");
     expect(formatearImporte(null)).toBe("—");
+    expect(formatearCargo(1850)).toBe("-$1,850.00");
+    expect(formatearCargo(null)).toBe("—");
     expect(formatearImporte(undefined)).toBe("—");
   });
 
