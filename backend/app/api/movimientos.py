@@ -1,11 +1,12 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.cabeceras import SIN_CACHE
 from app.api.fechas import RangoFechas, validar_rango_fechas
+from app.api.parametros import Desplazamiento, Limite, TextoBusqueda
 from app.bd import obtener_sesion
 from app.dominio import OrigenTransaccion, TipoMovimiento, TipoOperacion
 from app.esquemas import (
@@ -45,13 +46,13 @@ def obtener_repositorio_movimientos(
 async def listar_movimientos(
     repositorio: Annotated[RepositorioMovimientos, Depends(obtener_repositorio_movimientos)],
     rango: Annotated[RangoFechas, Depends(validar_rango_fechas)],
-    q: Annotated[str | None, Query(max_length=120, pattern=r"^[^\x00]*$")] = None,
-    numero_cuenta: Annotated[NumeroCuenta | None, Query()] = None,
+    q: TextoBusqueda = None,
+    numero_cuenta: NumeroCuenta | None = None,
     tipo_movimiento: TipoMovimiento | None = None,
     tipo_operacion: TipoOperacion | None = None,
     sistema_solicitante: OrigenTransaccion | None = None,
-    limite: Annotated[int, Query(ge=1, le=500)] = 100,
-    desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    limite: Limite = 100,
+    desplazamiento: Desplazamiento = 0,
 ) -> RespuestaJSONDecimal:
     filtros = FiltrosMovimientos(
         q=q,

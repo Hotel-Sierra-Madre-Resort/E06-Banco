@@ -3,12 +3,13 @@ import logging
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.cabeceras import SIN_CACHE
 from app.api.dependencias import obtener_procesador
 from app.api.fechas import RangoFechas, validar_rango_fechas
+from app.api.parametros import Desplazamiento, Limite, TextoBusqueda
 from app.bd import obtener_sesion
 from app.dominio import CodigoRechazo, Estatus, OrigenTransaccion, TipoOperacion
 from app.esquemas import (
@@ -129,13 +130,13 @@ async def procesar_transaccion(
 async def listar_transacciones(
     repositorio: Annotated[RepositorioTransacciones, Depends(obtener_repositorio_transacciones)],
     rango: Annotated[RangoFechas, Depends(validar_rango_fechas)],
-    q: Annotated[str | None, Query(max_length=120, pattern=r"^[^\x00]*$")] = None,
+    q: TextoBusqueda = None,
     estatus: Estatus | None = None,
     tipo_operacion: TipoOperacion | None = None,
     sistema_solicitante: OrigenTransaccion | None = None,
     codigo_rechazo: CodigoRechazo | None = None,
-    limite: Annotated[int, Query(ge=1, le=500)] = 100,
-    desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    limite: Limite = 100,
+    desplazamiento: Desplazamiento = 0,
 ) -> RespuestaJSONDecimal:
     filtros = FiltrosTransacciones(
         q=q,

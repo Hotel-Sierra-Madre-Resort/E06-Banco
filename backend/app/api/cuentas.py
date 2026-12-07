@@ -1,11 +1,12 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.cabeceras import SIN_CACHE
 from app.api.fechas import RangoFechas, validar_rango_fechas
+from app.api.parametros import Desplazamiento, Limite, TextoBusqueda
 from app.bd import obtener_sesion
 from app.dominio import EstatusCuenta, SistemaSolicitante, TipoCliente
 from app.esquemas import (
@@ -48,12 +49,12 @@ def obtener_repositorio_cuentas(
 )
 async def listar_cuentas(
     repositorio: Annotated[RepositorioCuentas, Depends(obtener_repositorio_cuentas)],
-    q: Annotated[str | None, Query(max_length=120, pattern=r"^[^\x00]*$")] = None,
+    q: TextoBusqueda = None,
     sistema: SistemaSolicitante | None = None,
     tipo_cliente: TipoCliente | None = None,
     estatus: EstatusCuenta | None = None,
-    limite: Annotated[int, Query(ge=1, le=500)] = 100,
-    desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    limite: Limite = 100,
+    desplazamiento: Desplazamiento = 0,
 ) -> RespuestaJSONDecimal:
     filtros = FiltrosCuentas(
         q=q,
@@ -135,8 +136,8 @@ async def listar_movimientos_cuenta(
     numero_cuenta: str,
     repositorio: Annotated[RepositorioCuentas, Depends(obtener_repositorio_cuentas)],
     rango: Annotated[RangoFechas, Depends(validar_rango_fechas)],
-    limite: Annotated[int, Query(ge=1, le=500)] = 100,
-    desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    limite: Limite = 100,
+    desplazamiento: Desplazamiento = 0,
 ) -> RespuestaJSONDecimal:
     try:
         estado = await repositorio.listar_movimientos(
