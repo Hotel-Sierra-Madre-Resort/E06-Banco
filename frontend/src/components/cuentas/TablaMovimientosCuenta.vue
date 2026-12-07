@@ -5,6 +5,7 @@ import { RouterLink } from "vue-router";
 import type { MovimientoCuenta } from "@/api/cuentas";
 import {
   etiquetaTipoOperacion,
+  formatearCargo,
   formatearFechaHoraTabla,
   formatearImporte,
 } from "@/lib/formato";
@@ -101,8 +102,11 @@ const emit = defineEmits<{
             <td class="px-3 py-2.5 text-xs font-medium text-foreground">
               {{ mov.sistema_solicitante ?? "—" }}
             </td>
-            <td class="px-3 py-2.5 text-right text-destructive whitespace-nowrap cifra-tabular">
-              {{ mov.tipo_movimiento === "RETIRO" ? formatearImporte(mov.importe) : "" }}
+            <td
+              :data-testid="`cargo-${mov.folio_operacion}`"
+              class="px-3 py-2.5 text-right text-destructive whitespace-nowrap cifra-tabular"
+            >
+              {{ mov.tipo_movimiento === "RETIRO" ? formatearCargo(mov.importe) : "" }}
             </td>
             <td class="px-3 py-2.5 text-right text-success whitespace-nowrap cifra-tabular">
               {{ mov.tipo_movimiento === "DEPOSITO" ? formatearImporte(mov.importe) : "" }}

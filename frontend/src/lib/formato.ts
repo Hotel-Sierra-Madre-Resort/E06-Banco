@@ -128,6 +128,10 @@ export function formatearImporte(importe: number | null | undefined): string {
   return `${signo}$${conMiles}.${decimal}`;
 }
 
+export function formatearCargo(importe: number | null | undefined): string {
+  return formatearImporte(importe === null || importe === undefined ? importe : -importe);
+}
+
 export function formatearFechaHoraTabla(fechaIso: string | null | undefined): string {
   const partes = extraerPartesHermosillo(fechaIso);
   if (!partes) return "—";

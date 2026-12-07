@@ -285,6 +285,7 @@ describe("exportación PDF de la bitácora", () => {
     expect(texto).toContain("OP-2026-000144");
     expect(texto).toContain("$50,000.00");
     expect(texto).toContain("$1,250.00");
+    expect(texto).toContain("-$500.00");
     expect(texto).toContain("$14,380.50");
     expect(texto).toContain("$36,869.50");
 

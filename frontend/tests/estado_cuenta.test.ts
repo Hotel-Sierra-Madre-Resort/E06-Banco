@@ -138,6 +138,8 @@ describe("EstadoCuentaVista (IG 6.4)", () => {
     expect(wrapper.text()).toContain("6620318475");
     expect(wrapper.text()).toContain("Ángel Antonio Apáez Acuña");
     expect(wrapper.text()).toContain("$50,000.00");
+    expect(wrapper.get('[data-testid="cargo-OP-2026-000148"]').text()).toBe("-$1,850.00");
+    expect(wrapper.get('[data-testid="cargo-OP-2026-000059"]').text()).toBe("");
     expect(wrapper.text()).toContain("$1,250.00");
     expect(wrapper.text()).toContain("$14,380.50");
     expect(wrapper.text()).toContain("$36,869.50");
