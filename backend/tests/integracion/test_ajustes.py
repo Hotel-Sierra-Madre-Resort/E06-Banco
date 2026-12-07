@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from tests.integracion.datos import contar, movimientos, saldo, transaccion_guardada
-from tests.integracion.test_r05 import FALLAS, inyectar_falla_al_abonar
+from tests.integracion.fallas import FALLAS, inyectar_falla_al_abonar
 
 URL_AJUSTES = "/api/ajustes"
 CLAVE = "clave-de-la-ventanilla-para-pruebas"
@@ -146,6 +146,8 @@ async def test_error_tecnico_queda_como_r05_sin_tocar_el_saldo(
     comprobante = respuesta.json()
     assert (comprobante["estatus"], comprobante["codigo_rechazo"]) == ("RECHAZADA", "R05")
     assert comprobante["folio_solicitud"] == f"BCO-{comprobante['folio_operacion'][3:]}"
+    assert comprobante["titular_origen"] == TITULAR
+    assert comprobante["motivo_rechazo"]
     assert await saldo(motor, CUENTA) == Decimal("100.00")
     assert await movimientos(motor) == []
 
@@ -233,6 +235,27 @@ async def test_sin_clave_configurada_responde_503(crear_app_de_pruebas, motor, c
     assert respuesta.status_code == 503
     assert respuesta.json()["error"] == "VENTANILLA_DESHABILITADA"
     assert await contar(motor, "transaccion") == 0
+
+
+async def test_bd_caida_responde_503_sin_exponer_el_error():
+    from app.configuracion import Configuracion
+    from app.main import crear_app
+    from tests.integracion.contrato import cliente_que_valida_el_contrato
+
+    sin_bd = Configuracion(
+        _env_file=None,
+        url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas",
+        clave_ventanilla=CLAVE,
+    )
+    app = crear_app(sin_bd)
+    try:
+        async with cliente_que_valida_el_contrato(app) as cliente:
+            respuesta = await enviar_ajuste(cliente, ajuste())
+    finally:
+        await app.state.motor.dispose()
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
 
 
 async def test_el_ajuste_no_notifica_a_gee(crear_app_de_pruebas, crear_cuenta):

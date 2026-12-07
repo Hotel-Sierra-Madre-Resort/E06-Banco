@@ -9,6 +9,7 @@ from app.api.fechas import RangoFechas, validar_rango_fechas
 from app.bd import obtener_sesion
 from app.dominio import EstatusCuenta, SistemaSolicitante, TipoCliente
 from app.esquemas import (
+    CUENTA_NO_ENCONTRADA,
     SERVICIO_NO_DISPONIBLE,
     DetalleCuenta,
     Error,
@@ -24,11 +25,6 @@ from app.repositorios.cuentas import FiltrosCuentas, RepositorioCuentas
 router = APIRouter(prefix="/api/cuentas", tags=["Cuentas"])
 
 logger = logging.getLogger(__name__)
-
-CUENTA_NO_ENCONTRADA = Error(
-    error="CUENTA_NO_ENCONTRADA",
-    mensaje="No existe una cuenta con el número indicado.",
-)
 
 
 def obtener_repositorio_cuentas(

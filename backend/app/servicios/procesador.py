@@ -131,16 +131,19 @@ class ProcesadorTransacciones:
             )
 
         async with self.sesion.begin():
+            motivos = await self.transacciones.motivos_de_rechazo()
+            titular = await self.cuentas.titular_de(ajuste.numero_cuenta)
             fecha_hora = ahora_en_hermosillo()
             folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
-            solicitud = ajuste.como_solicitud(folio, None, fecha_hora)
+            solicitud = ajuste.como_solicitud(folio, titular, fecha_hora)
             transaccion = nueva_transaccion(solicitud, folio, fecha_hora, CodigoRechazo.R05)
             await self.transacciones.registrar(transaccion, [])
-            motivo = await self.transacciones.motivo_de_rechazo(CodigoRechazo.R05)
-        return TransaccionDetallada(transaccion, None, motivo, [])
+        return TransaccionDetallada(transaccion, titular, motivos[CodigoRechazo.R05], [])
 
     async def aplicar_ajuste(self, ajuste: AjusteDelBanco) -> TransaccionDetallada:
         async with self.sesion.begin():
+            # Se leen antes de bloquear la cuenta, para no alargar el bloqueo.
+            motivos = await self.transacciones.motivos_de_rechazo()
             cuentas = await self.cuentas.bloquear({ajuste.numero_cuenta})
             cuenta = cuentas.get(ajuste.numero_cuenta)
             if cuenta is None:
@@ -155,7 +158,7 @@ class ProcesadorTransacciones:
             movimientos = [] if rechazo else await self.aplicar_movimientos(folio, solicitud)
             transaccion = nueva_transaccion(solicitud, folio, fecha_hora, rechazo)
             await self.transacciones.registrar(transaccion, movimientos)
-            motivo = await self.transacciones.motivo_de_rechazo(rechazo) if rechazo else None
+        motivo = motivos[rechazo] if rechazo else None
         return TransaccionDetallada(transaccion, cuenta.titular, motivo, movimientos)
 
     async def evaluar_cuentas_bloqueadas(

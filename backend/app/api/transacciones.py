@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.cabeceras import SIN_CACHE
+from app.api.dependencias import obtener_procesador
 from app.api.fechas import RangoFechas, validar_rango_fechas
 from app.bd import obtener_sesion
 from app.dominio import CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
@@ -20,7 +21,6 @@ from app.esquemas import (
     RespuestaJSONDecimal,
     ResumenTransaccion,
 )
-from app.repositorios.cuentas import RepositorioCuentas
 from app.repositorios.transacciones import FiltrosTransacciones, RepositorioTransacciones
 from app.servicios.notificacion_gee import NotificadorGEE, debe_notificar_gee
 from app.servicios.procesador import ProcesadorTransacciones
@@ -37,14 +37,6 @@ TRANSACCION_NO_ENCONTRADA = Error(
     error="TRANSACCION_NO_ENCONTRADA",
     mensaje="No existe una transacción con el folio indicado.",
 )
-
-
-def obtener_procesador(
-    sesion: Annotated[AsyncSession, Depends(obtener_sesion)],
-) -> ProcesadorTransacciones:
-    return ProcesadorTransacciones(
-        sesion, RepositorioCuentas(sesion), RepositorioTransacciones(sesion)
-    )
 
 
 def obtener_repositorio_transacciones(

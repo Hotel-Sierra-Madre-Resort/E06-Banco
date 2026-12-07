@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends
 
 from app.api.autorizacion import exigir_clave_ventanilla
 from app.api.cabeceras import SIN_CACHE
-from app.api.cuentas import CUENTA_NO_ENCONTRADA
-from app.api.transacciones import obtener_procesador
+from app.api.dependencias import obtener_procesador
 from app.dominio import TipoOperacion
 from app.esquemas import (
+    CUENTA_NO_ENCONTRADA,
     SERVICIO_NO_DISPONIBLE,
     DetalleTransaccion,
     Error,

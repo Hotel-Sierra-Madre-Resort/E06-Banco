@@ -391,6 +391,10 @@ class Error(BaseModel):
     mensaje: str
 
 
+CUENTA_NO_ENCONTRADA = Error(
+    error="CUENTA_NO_ENCONTRADA",
+    mensaje="No existe una cuenta con el número indicado.",
+)
 SERVICIO_NO_DISPONIBLE = Error(
     error="SERVICIO_NO_DISPONIBLE",
     mensaje="El servicio no está disponible; intente de nuevo más tarde.",

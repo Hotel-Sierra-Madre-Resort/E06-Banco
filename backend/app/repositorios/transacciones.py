@@ -111,10 +111,9 @@ class RepositorioTransacciones:
         self.sesion.add_all(movimientos)
         await self.sesion.flush()
 
-    async def motivo_de_rechazo(self, codigo: CodigoRechazo) -> str | None:
-        return await self.sesion.scalar(
-            select(CatalogoRechazo.motivo).where(CatalogoRechazo.codigo == codigo)
-        )
+    async def motivos_de_rechazo(self) -> dict[str, str]:
+        filas = await self.sesion.execute(select(CatalogoRechazo.codigo, CatalogoRechazo.motivo))
+        return {fila.codigo: fila.motivo for fila in filas}
 
     async def listar(
         self, filtros: FiltrosTransacciones, limite: int, desplazamiento: int

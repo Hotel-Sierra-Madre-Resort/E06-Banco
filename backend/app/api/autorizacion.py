@@ -1,5 +1,6 @@
 """Clave única de la ventanilla del Banco, enviada como `Authorization: Bearer <clave>`."""
 
+import hashlib
 import secrets
 from typing import Annotated
 
@@ -28,6 +29,11 @@ class RechazoDeVentanilla(Exception):
         self.cabeceras = cabeceras
 
 
+def huella(clave: str) -> bytes:
+    # Comparar huellas de igual largo no revela, por el tiempo de respuesta, el largo de la clave.
+    return hashlib.sha256(clave.encode()).digest()
+
+
 async def exigir_clave_ventanilla(
     request: Request,
     credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(esquema_bearer)],
@@ -36,12 +42,11 @@ async def exigir_clave_ventanilla(
     if clave is None:
         raise RechazoDeVentanilla(503, VENTANILLA_DESHABILITADA, SIN_CACHE)
     recibida = credenciales.credentials if credenciales is not None else ""
-    if not secrets.compare_digest(recibida.encode(), clave.get_secret_value().encode()):
+    if not secrets.compare_digest(huella(recibida), huella(clave.get_secret_value())):
         raise RechazoDeVentanilla(401, NO_AUTORIZADO, SIN_CACHE | {"WWW-Authenticate": "Bearer"})
 
 
-async def responder_rechazo(_: Request, rechazo: Exception) -> JSONResponse:
-    assert isinstance(rechazo, RechazoDeVentanilla)
+async def responder_rechazo(_: Request, rechazo: RechazoDeVentanilla) -> JSONResponse:
     return JSONResponse(
         rechazo.error.model_dump(), status_code=rechazo.estado, headers=rechazo.cabeceras
     )

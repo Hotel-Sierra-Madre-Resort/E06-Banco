@@ -122,6 +122,7 @@ def test_los_ajustes_tienen_su_propio_limite_de_tasa():
 
     assert "limit_req zone=ajustes burst=5 nodelay;" in bloque
     assert "limit_req zone=transacciones" not in bloque
+    assert "limit_req zone=consultas burst=40 nodelay;" in bloque
     assert "error_page 429 = @demasiadas_solicitudes;" in bloque
 
 

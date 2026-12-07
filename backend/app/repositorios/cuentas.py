@@ -166,6 +166,13 @@ class RepositorioCuentas:
             for fila in filas
         }
 
+    async def titular_de(self, numero_cuenta: str) -> str | None:
+        return await self.sesion.scalar(
+            select(Cliente.nombre)
+            .join(Cuenta, Cuenta.id_cliente == Cliente.id_cliente)
+            .where(Cuenta.numero_cuenta == numero_cuenta)
+        )
+
     async def cargar(self, numero_cuenta: str, importe: Decimal) -> Decimal:
         """Resta el importe del saldo y devuelve el saldo resultante."""
         return await self._actualizar_saldo(numero_cuenta, Cuenta.saldo - importe)
