@@ -6,8 +6,8 @@ import {
   listarTransacciones,
   type CodigoRechazo,
   type Estatus,
+  type OrigenTransaccion,
   type ResumenTransaccion,
-  type SistemaSolicitante,
   type TipoOperacion,
 } from "@/api/transacciones";
 import {
@@ -219,7 +219,7 @@ export function usarTransacciones(opciones: OpcionesTransacciones = {}) {
     actualizarFiltro("tipo_operacion", valor);
   }
 
-  function actualizarSistemaSolicitante(valor: SistemaSolicitante | ""): void {
+  function actualizarSistemaSolicitante(valor: OrigenTransaccion | ""): void {
     actualizarFiltro("sistema_solicitante", valor);
   }
 

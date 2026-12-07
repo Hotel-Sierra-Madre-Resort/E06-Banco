@@ -57,9 +57,11 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
               </div>
               <div class="text-xs text-muted-foreground">
                 {{
-                  fila.sistema_solicitante
-                    ? NOMBRES_SISTEMAS[fila.sistema_solicitante]
-                    : "Solicitudes R06 sin sistema válido"
+                  fila.sistema_solicitante === "BCO"
+                    ? `${NOMBRES_SISTEMAS.BCO} · ajustes`
+                    : fila.sistema_solicitante
+                      ? NOMBRES_SISTEMAS[fila.sistema_solicitante]
+                      : "Solicitudes R06 sin sistema válido"
                 }}
               </div>
             </td>

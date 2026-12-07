@@ -1,4 +1,4 @@
-import { leerJsonOError, type CodigoRechazo, type SistemaSolicitante, type TipoOperacion } from "@/api/transacciones";
+import { leerJsonOError, type CodigoRechazo, type OrigenTransaccion, type TipoOperacion } from "@/api/transacciones";
 
 export interface TotalesResumen {
   total: number;
@@ -9,7 +9,7 @@ export interface TotalesResumen {
 }
 
 export interface ResumenPorSistema {
-  sistema_solicitante: SistemaSolicitante | null;
+  sistema_solicitante: OrigenTransaccion | null;
   total: number;
   aprobadas: number;
   rechazadas: number;

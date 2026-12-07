@@ -285,4 +285,40 @@ describe("BitacoraVista — carga, filtros y URL (IG 6.1)", () => {
     expect(wrapper.text()).toContain("No hay transacciones que coincidan");
     expect(wrapper.find('button[data-testid="boton-limpiar-filtros"]').exists()).toBe(true);
   });
+
+  it("permite filtrar por BCO (Banco), hidrata ?sistema_solicitante=BCO y muestra Banco en la fila", async () => {
+    const fetchMock = simularApi({
+      total: 1,
+      limite: 100,
+      desplazamiento: 0,
+      transacciones: [
+        crearTransaccion({
+          folio_operacion: "OP-2026-000201",
+          folio_solicitud: "BCO-2026-000201",
+          tipo_operacion: "DEPOSITO",
+          cuenta_origen: "3514126802",
+          cuenta_destino: "3514126802",
+          sistema_solicitante: "BCO",
+          concepto: "Recarga de ventanilla",
+        }),
+      ],
+    });
+
+    const { wrapper, router } = await montarConRuta("/?sistema_solicitante=BCO");
+    await flushPromises();
+
+    expect(llamadasTransacciones(fetchMock)[0]).toContain("sistema_solicitante=BCO");
+    const opcionBanco = wrapper.find('select[data-testid="filtro-sistema"] option[value="BCO"]');
+    expect(opcionBanco.exists()).toBe(true);
+    expect(opcionBanco.text()).toBe("Banco");
+    expect(wrapper.get("tbody tr").text()).toContain("Banco");
+
+    await wrapper.get('select[data-testid="filtro-sistema"]').setValue("");
+    await flushPromises();
+    await wrapper.get('select[data-testid="filtro-sistema"]').setValue("BCO");
+    await flushPromises();
+
+    expect(router.currentRoute.value.query).toEqual({ sistema_solicitante: "BCO" });
+    expect(llamadasTransacciones(fetchMock).at(-1)).toContain("sistema_solicitante=BCO");
+  });
 });

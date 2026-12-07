@@ -4,6 +4,7 @@ import { RouterLink } from "vue-router";
 
 import type { MovimientoCuenta } from "@/api/cuentas";
 import {
+  etiquetaOrigen,
   etiquetaTipoOperacion,
   formatearCargo,
   formatearFechaHoraTabla,
@@ -100,7 +101,7 @@ const emit = defineEmits<{
               <span v-else class="text-muted-foreground">—</span>
             </td>
             <td class="px-3 py-2.5 text-xs font-medium text-foreground">
-              {{ mov.sistema_solicitante ?? "—" }}
+              {{ mov.sistema_solicitante ? etiquetaOrigen(mov.sistema_solicitante) : "—" }}
             </td>
             <td
               :data-testid="`cargo-${mov.folio_operacion}`"

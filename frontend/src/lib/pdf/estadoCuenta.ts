@@ -4,6 +4,7 @@ import type { DetalleCuenta, MovimientoCuenta, PeriodoEstadoCuenta } from "@/api
 import {
   NOMBRES_SISTEMAS,
   etiquetaEstatusCuenta,
+  etiquetaOrigen,
   etiquetaTipoCliente,
   etiquetaTipoOperacion,
   formatearCargo,
@@ -59,7 +60,8 @@ export const COLUMNAS_ESTADO_CUENTA: readonly ColumnaEstadoCuentaPdf[] = [
   {
     titulo: "Sist.",
     ancho: 11,
-    obtenerValor: (item) => item.sistema_solicitante ?? "—",
+    obtenerValor: (item) =>
+      item.sistema_solicitante ? etiquetaOrigen(item.sistema_solicitante) : "—",
   },
   {
     titulo: "Cargo",

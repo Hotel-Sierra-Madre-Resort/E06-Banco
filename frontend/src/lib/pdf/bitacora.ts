@@ -3,6 +3,7 @@ import { jsPDF } from "jspdf";
 import type { FiltrosListado, ResumenTransaccion } from "@/api/transacciones";
 import {
   etiquetaEstatus,
+  etiquetaOrigen,
   etiquetaTipoOperacion,
   formatearFechaArchivo,
   formatearFechaHoraTabla,
@@ -37,7 +38,8 @@ const COLUMNAS_BITACORA: readonly ColumnaTablaPdf[] = [
   {
     titulo: "Sist.",
     ancho: 13,
-    obtenerValor: (item) => item.sistema_solicitante ?? "—",
+    obtenerValor: (item) =>
+      item.sistema_solicitante ? etiquetaOrigen(item.sistema_solicitante) : "—",
   },
   {
     titulo: "Tipo",
@@ -88,7 +90,9 @@ export function resumirFiltrosActivos(filtros: FiltrosListado): string {
   if (filtros.tipo_operacion) {
     activos.push(`Tipo: ${etiquetaTipoOperacion(filtros.tipo_operacion)}`);
   }
-  if (filtros.sistema_solicitante) activos.push(`Sistema: ${filtros.sistema_solicitante}`);
+  if (filtros.sistema_solicitante) {
+    activos.push(`Sistema: ${etiquetaOrigen(filtros.sistema_solicitante)}`);
+  }
   if (filtros.desde) activos.push(`Desde: ${filtros.desde}`);
   if (filtros.hasta) activos.push(`Hasta: ${filtros.hasta}`);
   return activos.length > 0 ? activos.join(" · ") : "Sin filtros aplicados";

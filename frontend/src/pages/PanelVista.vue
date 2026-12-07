@@ -55,8 +55,9 @@ const chipActivo = computed<"hoy" | "7" | "30" | "todo" | null>(() => {
 
 const sistemasActivos = computed(() => {
   if (!resumen.value) return 0;
-  return resumen.value.por_sistema.filter((s) => s.sistema_solicitante !== null && s.total > 0)
-    .length;
+  return resumen.value.por_sistema.filter(
+    (s) => s.sistema_solicitante !== null && s.sistema_solicitante !== "BCO" && s.total > 0,
+  ).length;
 });
 
 const serieDiaria = computed(() =>

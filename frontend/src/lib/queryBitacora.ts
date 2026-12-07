@@ -3,10 +3,10 @@ import type { LocationQuery } from "vue-router";
 import type {
   CodigoRechazo,
   Estatus,
-  SistemaSolicitante,
+  OrigenTransaccion,
   TipoOperacion,
 } from "@/api/transacciones";
-import { CODIGOS_RECHAZO, SISTEMAS_SOLICITANTES } from "@/lib/formato";
+import { CODIGOS_RECHAZO, ORIGENES_TRANSACCION } from "@/lib/formato";
 import {
   LIMITE_POR_PAGINA,
   enOpciones,
@@ -24,7 +24,7 @@ export interface EstadoFiltrosBitacora {
   estatus: Estatus | "";
   codigo_rechazo: CodigoRechazo | "";
   tipo_operacion: TipoOperacion | "";
-  sistema_solicitante: SistemaSolicitante | "";
+  sistema_solicitante: OrigenTransaccion | "";
   desde: string;
   hasta: string;
 }
@@ -60,9 +60,9 @@ export function leerEstadoDesdeQuery(query: LocationQuery): EstadoBitacoraUrl {
     "RETIRO",
     "TRANSFERENCIA",
   ]);
-  const sistemaSolicitante = enOpciones<SistemaSolicitante>(
+  const sistemaSolicitante = enOpciones<OrigenTransaccion>(
     primerValor(query.sistema_solicitante),
-    SISTEMAS_SOLICITANTES,
+    ORIGENES_TRANSACCION,
   );
   const { desde, hasta } = leerRangoFechas(query);
   const { limite, desplazamiento } = leerPaginacion(query, LIMITE_POR_PAGINA);
