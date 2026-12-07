@@ -140,7 +140,7 @@ Devuelve los agregados que usa el panel. Acepta `desde` y `hasta` (`AAAA-MM-DD`,
 
 ## Listar cuentas — `GET /api/cuentas`
 
-Devuelve las cuentas de prueba con su saldo actual, ordenadas por sistema (primero las comunes) y número de cuenta. Nunca incluye el RFC ni el correo del cliente.
+Devuelve las cuentas de prueba con su saldo actual, ordenadas por sistema (primero las comunes), con la cuenta receptora antes que las de cliente, y por número de cuenta. Nunca incluye el RFC ni el correo del cliente.
 
 | Parámetro | Tipo | Por defecto | Descripción |
 |---|---|---|---|
