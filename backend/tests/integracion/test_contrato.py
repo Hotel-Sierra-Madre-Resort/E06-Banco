@@ -113,7 +113,16 @@ def test_nginx_responde_503_en_json_cuando_la_api_no_contesta_en_cada_ruta():
     texto = (RAIZ / "nginx" / "proxy-api.conf").read_text(encoding="utf-8")
 
     # Un location con su propio error_page no hereda los del server: van en cada ruta hacia la API.
-    assert texto.count("error_page 502 504 = @servicio_no_disponible;") == 3
+    assert texto.count("error_page 502 504 = @servicio_no_disponible;") == 4
+
+
+def test_los_ajustes_tienen_su_propio_limite_de_tasa():
+    texto = (RAIZ / "nginx" / "proxy-api.conf").read_text(encoding="utf-8")
+    bloque = texto.split("location = /api/ajustes {", 1)[1].split("\n}", 1)[0]
+
+    assert "limit_req zone=ajustes burst=5 nodelay;" in bloque
+    assert "limit_req zone=transacciones" not in bloque
+    assert "error_page 429 = @demasiadas_solicitudes;" in bloque
 
 
 @pytest.mark.parametrize("configuracion", ["local.conf", "produccion.conf"])
@@ -121,9 +130,10 @@ def test_local_y_produccion_usan_el_mismo_proxy_y_limite(configuracion):
     texto = (RAIZ / "nginx" / configuracion).read_text(encoding="utf-8")
 
     assert "include /etc/nginx/proxy-api.conf;" in texto
-    assert "map $request_method $clave_limite_transacciones" in texto
+    assert "map $request_method $clave_limite_post" in texto
     assert "POST $binary_remote_addr;" in texto
-    assert "limit_req_zone $clave_limite_transacciones zone=transacciones" in texto
+    assert "limit_req_zone $clave_limite_post zone=transacciones" in texto
+    assert "limit_req_zone $clave_limite_post zone=ajustes:10m rate=5r/m;" in texto
     assert "map $request_method $clave_limite_consultas" in texto
     assert "GET $binary_remote_addr;" in texto
     assert "limit_req_zone $clave_limite_consultas zone=consultas" in texto
