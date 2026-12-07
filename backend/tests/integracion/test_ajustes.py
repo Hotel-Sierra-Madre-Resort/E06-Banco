@@ -60,6 +60,16 @@ async def test_deposito_aprobado_abona_la_cuenta_y_responde_201(cliente, motor, 
     assert await saldo(motor, CUENTA) == Decimal("600.00")
 
 
+@pytest.mark.parametrize("importe", [1, 1.0, "1"])
+async def test_el_comprobante_escribe_importes_con_dos_decimales(cliente, crear_cuenta, importe):
+    await crear_cuenta(CUENTA, saldo="100.00", titular=TITULAR)
+
+    respuesta = await enviar_ajuste(cliente, ajuste(importe=importe))
+
+    assert '"importe": 1.00,' in respuesta.text
+    assert '"saldo_resultante": 101.00' in respuesta.text
+
+
 async def test_el_ajuste_queda_a_nombre_del_banco_con_folio_bco(cliente, motor, crear_cuenta):
     await crear_cuenta(CUENTA, titular=TITULAR)
 

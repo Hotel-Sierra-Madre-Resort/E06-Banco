@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from app.dominio import (
+    DOS_DECIMALES,
     PATRON_FOLIO_OPERACION,
     ZONA_HORARIA,
     CodigoRechazo,
@@ -219,6 +220,11 @@ class TipoAjuste(StrEnum):
     RETIRO = "RETIRO"
 
 
+def a_centavos(importe: Decimal) -> Decimal:
+    """Un JSON 500 o 500.0 se guarda y se responde como 500.00, igual que en la BD."""
+    return importe.quantize(DOS_DECIMALES)
+
+
 def exigir_almacenable(texto: str) -> str:
     if not es_almacenable(texto):
         raise ValueError("El concepto contiene caracteres no admitidos")
@@ -247,6 +253,7 @@ class SolicitudAjuste(BaseModel):
     importe: Annotated[
         Decimal,
         Field(gt=0, lt=LIMITE_IMPORTE, decimal_places=2, allow_inf_nan=False),
+        AfterValidator(a_centavos),
         WithJsonSchema({"type": "number", "format": "double", "exclusiveMinimum": 0}),
     ]
     concepto: Annotated[
