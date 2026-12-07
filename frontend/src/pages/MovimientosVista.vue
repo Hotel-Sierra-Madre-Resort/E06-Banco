@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { RefreshCw } from "lucide-vue-next";
-import { computed, nextTick } from "vue";
+import { Download, FileDown, RefreshCw } from "lucide-vue-next";
+import { computed, nextTick, ref } from "vue";
 
 import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
 import InsigniasVista from "@/components/layout/InsigniasVista.vue";
@@ -8,12 +8,14 @@ import FiltrosMovimientos from "@/components/movimientos/FiltrosMovimientos.vue"
 import TablaMovimientos from "@/components/movimientos/TablaMovimientos.vue";
 import { usarMovimientos } from "@/composables/usarMovimientos";
 import { usarSalud } from "@/composables/usarSalud";
+import { descargarCsvMovimientos } from "@/lib/csv";
 import { formatearHoraActualizacion } from "@/lib/formato";
 
 const { estadoSalud, verificarSalud } = usarSalud();
 
 const {
   filtros,
+  filtrosAplicados,
   limite,
   desplazamientoAplicado,
   folioUrl,
@@ -43,6 +45,7 @@ const {
 } = usarMovimientos();
 
 let disparadorPrevio: HTMLElement | null = null;
+const errorExportacion = ref<string | null>(null);
 
 const textoActualizacion = computed(() =>
   ultimaActualizacion.value
@@ -52,6 +55,39 @@ const textoActualizacion = computed(() =>
 
 async function manejarActualizarTodo(): Promise<void> {
   await Promise.all([recargar(), verificarSalud()]);
+}
+
+async function mostrarErrorExportacion(mensaje: string): Promise<void> {
+  errorExportacion.value = null;
+  await nextTick();
+  errorExportacion.value = mensaje;
+}
+
+async function manejarDescargarCsv(): Promise<void> {
+  if (movimientos.value.length === 0) return;
+
+  errorExportacion.value = null;
+  try {
+    descargarCsvMovimientos(movimientos.value);
+  } catch {
+    await mostrarErrorExportacion("No se pudo descargar el archivo CSV.");
+  }
+}
+
+async function manejarExportarPdf(): Promise<void> {
+  if (movimientos.value.length === 0) return;
+
+  errorExportacion.value = null;
+  try {
+    const { exportarMovimientosPdf } = await import("@/lib/pdf");
+    exportarMovimientosPdf(movimientos.value, filtrosAplicados.value, new Date(), {
+      total: total.value,
+      paginaActual: paginaActual.value,
+      totalPaginas: totalPaginas.value,
+    });
+  } catch {
+    await mostrarErrorExportacion("No se pudo generar el PDF del libro de movimientos.");
+  }
 }
 
 function manejarSeleccion(folioOperacion: string): void {
@@ -121,9 +157,44 @@ async function manejarCerrarModal(): Promise<void> {
             />
             <span>Actualizar</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="boton-descargar-csv"
+            :disabled="cargando || movimientos.length === 0"
+            class="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+            @click="manejarDescargarCsv"
+          >
+            <Download class="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Descargar CSV</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="boton-exportar-pdf"
+            :disabled="cargando || movimientos.length === 0"
+            class="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            @click="manejarExportarPdf"
+          >
+            <FileDown class="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Exportar PDF</span>
+          </button>
         </div>
       </template>
     </FiltrosMovimientos>
+
+    <p class="sr-only" role="status" data-testid="aviso-exportacion">
+      {{ errorExportacion ?? "" }}
+    </p>
+
+    <p
+      v-if="errorExportacion"
+      aria-hidden="true"
+      data-testid="error-exportacion"
+      class="text-xs font-medium text-destructive-muted-foreground"
+    >
+      {{ errorExportacion }}
+    </p>
 
     <TablaMovimientos
       :movimientos="movimientos"

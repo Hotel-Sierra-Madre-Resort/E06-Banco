@@ -1,4 +1,5 @@
 import type { MovimientoCuenta, ResumenCuenta } from "@/api/cuentas";
+import type { MovimientoLibro } from "@/api/movimientos";
 import type { ResumenTransaccion } from "@/api/transacciones";
 import { formatearFechaArchivo } from "@/lib/formato";
 
@@ -52,6 +53,20 @@ const ENCABEZADOS_CUENTAS_CSV = [
 const ENCABEZADOS_MOVIMIENTOS_CSV = [
   "Fecha y hora",
   "Folio",
+  "Operación",
+  "Concepto",
+  "Contraparte",
+  "Sistema",
+  "Cargo",
+  "Abono",
+  "Saldo resultante",
+];
+
+const ENCABEZADOS_LIBRO_MOVIMIENTOS_CSV = [
+  "Fecha y hora",
+  "Folio",
+  "Cuenta",
+  "Titular",
   "Operación",
   "Concepto",
   "Contraparte",
@@ -124,6 +139,25 @@ export function generarCsvEstadoCuenta(movimientos: readonly MovimientoCuenta[])
   );
 }
 
+export function generarCsvMovimientos(movimientos: readonly MovimientoLibro[]): string {
+  return construirTablaCsv(
+    ENCABEZADOS_LIBRO_MOVIMIENTOS_CSV,
+    movimientos.map((mov) => [
+      mov.fecha_hora,
+      mov.folio_operacion,
+      mov.numero_cuenta,
+      mov.titular,
+      mov.tipo_operacion,
+      mov.concepto,
+      mov.contraparte,
+      mov.sistema_solicitante,
+      mov.tipo_movimiento === "RETIRO" ? mov.importe : null,
+      mov.tipo_movimiento === "DEPOSITO" ? mov.importe : null,
+      mov.saldo_resultante,
+    ]),
+  );
+}
+
 export async function copiarAlPortapapeles(texto: string): Promise<void> {
   if (!navigator.clipboard?.writeText) {
     throw new Error("El navegador no permite copiar al portapapeles en este contexto.");
@@ -176,6 +210,16 @@ export function descargarCsvEstadoCuenta(
 ): string {
   const nombreArchivo = `estado_cuenta_${numeroCuenta}_${formatearFechaArchivo(fechaReferencia)}.csv`;
   const contenido = `\uFEFF${generarCsvEstadoCuenta(movimientos)}`;
+  descargadorCsv.guardar(contenido, nombreArchivo);
+  return nombreArchivo;
+}
+
+export function descargarCsvMovimientos(
+  movimientos: readonly MovimientoLibro[],
+  fechaReferencia: Date = new Date(),
+): string {
+  const nombreArchivo = `movimientos_${formatearFechaArchivo(fechaReferencia)}.csv`;
+  const contenido = `\uFEFF${generarCsvMovimientos(movimientos)}`;
   descargadorCsv.guardar(contenido, nombreArchivo);
   return nombreArchivo;
 }

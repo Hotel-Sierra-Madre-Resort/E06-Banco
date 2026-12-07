@@ -16,3 +16,10 @@ export {
   construirPdfEstadoCuenta,
   exportarEstadoCuentaPdf,
 } from "@/lib/pdf/estadoCuenta";
+export {
+  ANCHO_TABLA_MOVIMIENTOS,
+  COLUMNAS_MOVIMIENTOS,
+  construirPdfMovimientos,
+  exportarMovimientosPdf,
+  resumirFiltrosMovimientos,
+} from "@/lib/pdf/movimientos";

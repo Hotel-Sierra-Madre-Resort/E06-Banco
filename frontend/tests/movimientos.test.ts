@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import type { ListadoMovimientos, MovimientoLibro } from "@/api/movimientos";
+import { descargadorCsv } from "@/lib/csv";
+import { descargadorPdf } from "@/lib/pdf";
 import MovimientosVista from "@/pages/MovimientosVista.vue";
 import { crearTransaccion, respuestaJson } from "./helpers/bitacora";
 
@@ -206,5 +208,58 @@ describe("MovimientosVista (libro de movimientos)", () => {
     await flushPromises();
     expect(router.currentRoute.value.query.pagina).toBe("2");
     expect(llamadasMovimientos(fetchMock).at(-1)).toContain("limite=25&desplazamiento=25");
+  });
+
+  it("descarga CSV y exporta PDF de la página visible y muestra error si falla", async () => {
+    const guardarCsv = vi.spyOn(descargadorCsv, "guardar").mockImplementation(() => {});
+    const guardarPdf = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url) === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      return respuestaJson({
+        total: 1,
+        limite: 100,
+        desplazamiento: 0,
+        movimientos: [crearMovimientoLibro({ sistema_solicitante: "BCO" })],
+      });
+    });
+
+    const { wrapper } = await montarMovimientos();
+
+    const botonCsv = wrapper.get('button[data-testid="boton-descargar-csv"]');
+    const botonPdf = wrapper.get('button[data-testid="boton-exportar-pdf"]');
+    expect(botonCsv.attributes("disabled")).toBeUndefined();
+    expect(botonPdf.attributes("disabled")).toBeUndefined();
+
+    await botonCsv.trigger("click");
+    await flushPromises();
+    expect(guardarCsv).toHaveBeenCalledTimes(1);
+    expect(guardarCsv.mock.calls[0]?.[1]).toBe("movimientos_2026-12-06.csv");
+    expect(guardarCsv.mock.calls[0]?.[0]?.startsWith("\uFEFF")).toBe(true);
+
+    await botonPdf.trigger("click");
+    await flushPromises();
+    expect(guardarPdf).toHaveBeenCalledTimes(1);
+    expect(guardarPdf.mock.calls[0]?.[1]).toBe("movimientos_2026-12-06.pdf");
+
+    guardarPdf.mockImplementationOnce(() => {
+      throw new Error("fallo");
+    });
+    await botonPdf.trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="error-exportacion"]').text()).toContain(
+      "No se pudo generar el PDF",
+    );
+  });
+
+  it("deshabilita los botones de exportación cuando no hay movimientos", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url) === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      return respuestaJson({ total: 0, limite: 100, desplazamiento: 0, movimientos: [] });
+    });
+
+    const { wrapper } = await montarMovimientos();
+    expect(wrapper.get('button[data-testid="boton-descargar-csv"]').attributes("disabled")).toBeDefined();
+    expect(wrapper.get('button[data-testid="boton-exportar-pdf"]').attributes("disabled")).toBeDefined();
   });
 });

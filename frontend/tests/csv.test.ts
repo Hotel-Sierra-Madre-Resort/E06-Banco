@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MovimientoCuenta, ResumenCuenta } from "@/api/cuentas";
+import type { MovimientoLibro } from "@/api/movimientos";
 import type { ResumenTransaccion } from "@/api/transacciones";
 import {
   copiarAlPortapapeles,
   descargadorCsv,
   descargarCsvCuentas,
   descargarCsvEstadoCuenta,
+  descargarCsvMovimientos,
   descargarCsvTransacciones,
   generarCsvCuentas,
   generarCsvEstadoCuenta,
+  generarCsvMovimientos,
   generarCsvTransacciones,
 } from "@/lib/csv";
 
@@ -342,6 +345,54 @@ describe("utilidades CSV", () => {
       new Date("2026-12-05T18:00:00-07:00"),
     );
     expect(archivo).toBe("estado_cuenta_6620318475_2026-12-05.csv");
+    expect(guardarSpy.mock.calls[0]?.[0]?.startsWith("\uFEFF")).toBe(true);
+  });
+
+  it("genera y descarga CSV del libro de movimientos con BOM UTF-8 y protección anti-fórmulas", () => {
+    const guardarSpy = vi.spyOn(descargadorCsv, "guardar").mockImplementation(() => {});
+    const movimientos: MovimientoLibro[] = [
+      {
+        folio_operacion: "OP-2026-000148",
+        fecha_hora: "2026-12-03T16:49:36-07:00",
+        numero_cuenta: "6620318475",
+        titular: "=Titular Peligroso",
+        tipo_movimiento: "RETIRO",
+        tipo_operacion: "TRANSFERENCIA",
+        importe: 1850,
+        saldo_resultante: 36869.5,
+        contraparte: "2047391856",
+        sistema_solicitante: "RES",
+        concepto: "+SUM(1)",
+      },
+      {
+        folio_operacion: "OP-2026-000201",
+        fecha_hora: "2026-12-06T12:00:00-07:00",
+        numero_cuenta: "3514126802",
+        titular: "Hotel Sierra Madre",
+        tipo_movimiento: "DEPOSITO",
+        tipo_operacion: "DEPOSITO",
+        importe: 500,
+        saldo_resultante: 50500,
+        contraparte: null,
+        sistema_solicitante: "BCO",
+        concepto: "Recarga de ventanilla",
+      },
+    ];
+
+    const csv = generarCsvMovimientos(movimientos);
+    const lineas = csv.split("\r\n");
+    expect(lineas[0]).toBe(
+      "Fecha y hora,Folio,Cuenta,Titular,Operación,Concepto,Contraparte,Sistema,Cargo,Abono,Saldo resultante",
+    );
+    expect(lineas[1]).toBe(
+      "2026-12-03T16:49:36-07:00,OP-2026-000148,6620318475,'=Titular Peligroso,TRANSFERENCIA,'+SUM(1),2047391856,RES,1850.00,,36869.50",
+    );
+    expect(lineas[2]).toBe(
+      "2026-12-06T12:00:00-07:00,OP-2026-000201,3514126802,Hotel Sierra Madre,DEPOSITO,Recarga de ventanilla,,BCO,,500.00,50500.00",
+    );
+
+    const archivo = descargarCsvMovimientos(movimientos, new Date("2026-12-07T02:00:00Z"));
+    expect(archivo).toBe("movimientos_2026-12-06.csv");
     expect(guardarSpy.mock.calls[0]?.[0]?.startsWith("\uFEFF")).toBe(true);
   });
 });

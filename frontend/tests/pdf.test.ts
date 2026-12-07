@@ -1,20 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DetalleCuenta, MovimientoCuenta, PeriodoEstadoCuenta } from "@/api/cuentas";
+import type { MovimientoLibro } from "@/api/movimientos";
 import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
 import {
   ANCHO_TABLA_ESTADO_CUENTA,
+  ANCHO_TABLA_MOVIMIENTOS,
   COLUMNAS_ESTADO_CUENTA,
+  COLUMNAS_MOVIMIENTOS,
   construirPdfBitacora,
   construirPdfEstadoCuenta,
   construirPdfFR0603,
   construirPdfFR0604,
+  construirPdfMovimientos,
   descargadorPdf,
   exportarBitacoraPdf,
   exportarEstadoCuentaPdf,
   exportarFR0603Pdf,
   exportarFR0604Pdf,
+  exportarMovimientosPdf,
   resumirFiltrosActivos,
+  resumirFiltrosMovimientos,
 } from "@/lib/pdf";
 
 function crearResumen(indice: number, sobreescritura: Partial<ResumenTransaccion> = {}): ResumenTransaccion {
@@ -296,6 +302,84 @@ describe("exportación PDF de la bitácora", () => {
       new Date("2026-12-05T18:00:00-07:00"),
     );
     expect(archivo).toBe("estado_cuenta_6620318475_2026-12-05.pdf");
+    expect(guardarSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("genera PDF vectorial del libro de movimientos con cargo negativo, Banco y paginación", () => {
+    const sumaAnchos = COLUMNAS_MOVIMIENTOS.reduce((acc, col) => acc + col.ancho, 0);
+    expect(sumaAnchos).toBeCloseTo(ANCHO_TABLA_MOVIMIENTOS, 5);
+    expect(ANCHO_TABLA_MOVIMIENTOS).toBe(255);
+
+    expect(
+      resumirFiltrosMovimientos({
+        q: "recarga",
+        numero_cuenta: "6620318475",
+        tipo_movimiento: "DEPOSITO",
+        tipo_operacion: "DEPOSITO",
+        sistema_solicitante: "BCO",
+        desde: "2026-12-01",
+        hasta: "2026-12-06",
+      }),
+    ).toBe(
+      'Búsqueda: "recarga" · Cuenta: 6620318475 · Movimiento: Abono · Operación: Depósito · Sistema: Banco · Desde: 2026-12-01 · Hasta: 2026-12-06',
+    );
+
+    const guardarSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
+    const movimientos: MovimientoLibro[] = Array.from({ length: 45 }, (_, i) => ({
+      folio_operacion: `OP-2026-${String(200 + i).padStart(6, "0")}`,
+      fecha_hora: "2026-12-06T12:00:00-07:00",
+      numero_cuenta: i === 0 ? "6620318475" : "3514126802",
+      titular: i === 0 ? "Ángel Antonio" : "Hotel Sierra Madre",
+      tipo_movimiento: i % 2 === 0 ? "RETIRO" : "DEPOSITO",
+      tipo_operacion: i % 2 === 0 ? "TRANSFERENCIA" : "DEPOSITO",
+      importe: 500,
+      saldo_resultante: 36869.5,
+      contraparte: i % 2 === 0 ? "2047391856" : null,
+      sistema_solicitante: i % 2 === 0 ? "RES" : "BCO",
+      concepto: `Movimiento ${i + 1}`,
+    }));
+
+    const doc = construirPdfMovimientos(
+      movimientos,
+      {
+        q: "",
+        numero_cuenta: "",
+        tipo_movimiento: "",
+        tipo_operacion: "",
+        sistema_solicitante: "BCO",
+        desde: "",
+        hasta: "",
+      },
+      new Date("2026-12-06T18:00:00-07:00"),
+      { total: 120, paginaActual: 1, totalPaginas: 3 },
+    );
+    const texto = extraerTextoPdf(doc);
+
+    expect(texto.startsWith("%PDF-")).toBe(true);
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(2);
+    expect(texto).toContain("SIERRA MADRE HOTEL RESORT");
+    expect(texto).toContain("Libro de Movimientos");
+    expect(texto).toContain("Solo lectura");
+    expect(texto).not.toContain("IG 6");
+    expect(texto).toContain("Registros exportados: 45 de 120");
+    expect(texto).toContain("OP-2026-000200");
+    expect(texto).toContain("-$500.00");
+    expect(texto).toContain("Banco");
+
+    const archivo = exportarMovimientosPdf(
+      movimientos.slice(0, 2),
+      {
+        q: "",
+        numero_cuenta: "",
+        tipo_movimiento: "",
+        tipo_operacion: "",
+        sistema_solicitante: "",
+        desde: "",
+        hasta: "",
+      },
+      new Date("2026-12-07T02:00:00Z"),
+    );
+    expect(archivo).toBe("movimientos_2026-12-06.pdf");
     expect(guardarSpy).toHaveBeenCalledTimes(1);
   });
 });
