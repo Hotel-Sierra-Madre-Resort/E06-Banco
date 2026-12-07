@@ -5,6 +5,7 @@ import CuentasVista from "@/pages/CuentasVista.vue";
 import EstadoCuentaVista from "@/pages/EstadoCuentaVista.vue";
 import MovimientosVista from "@/pages/MovimientosVista.vue";
 import PanelVista from "@/pages/PanelVista.vue";
+import VentanillaVista from "@/pages/VentanillaVista.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -48,6 +49,14 @@ const router = createRouter({
       meta: {
         titulo: "Estado de cuenta",
         seccion: "Cuentas",
+      },
+    },
+    {
+      path: "/ventanilla",
+      name: "ventanilla",
+      component: VentanillaVista,
+      meta: {
+        titulo: "Ventanilla",
       },
     },
     {

@@ -4,7 +4,13 @@ import { computed } from "vue";
 
 import { ESTADOS_SALUD, type EstadoSaludServicio } from "@/composables/usarSalud";
 
-const props = defineProps<{ estadoSalud: EstadoSaludServicio }>();
+const props = withDefaults(
+  defineProps<{
+    estadoSalud: EstadoSaludServicio;
+    soloLectura?: boolean;
+  }>(),
+  { soloLectura: true },
+);
 
 const indicadorSalud = computed(() => ESTADOS_SALUD[props.estadoSalud]);
 </script>
@@ -12,6 +18,7 @@ const indicadorSalud = computed(() => ESTADOS_SALUD[props.estadoSalud]);
 <template>
   <div class="flex flex-wrap items-center gap-2">
     <div
+      v-if="props.soloLectura"
       class="inline-flex items-center gap-1.5 rounded-sm border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
     >
       <Lock class="h-3 w-3" aria-hidden="true" />
