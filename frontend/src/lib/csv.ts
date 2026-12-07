@@ -183,24 +183,29 @@ export const descargadorCsv = {
   },
 };
 
+function descargarConBom(nombreArchivo: string, contenido: string): string {
+  descargadorCsv.guardar(`\uFEFF${contenido}`, nombreArchivo);
+  return nombreArchivo;
+}
+
 export function descargarCsvTransacciones(
   transacciones: ResumenTransaccion[],
   fechaReferencia: Date = new Date(),
 ): string {
-  const nombreArchivo = `bitacora_transacciones_${formatearFechaArchivo(fechaReferencia)}.csv`;
-  const contenido = `\uFEFF${generarCsvTransacciones(transacciones)}`;
-  descargadorCsv.guardar(contenido, nombreArchivo);
-  return nombreArchivo;
+  return descargarConBom(
+    `bitacora_transacciones_${formatearFechaArchivo(fechaReferencia)}.csv`,
+    generarCsvTransacciones(transacciones),
+  );
 }
 
 export function descargarCsvCuentas(
   cuentas: readonly ResumenCuenta[],
   fechaReferencia: Date = new Date(),
 ): string {
-  const nombreArchivo = `cuentas_${formatearFechaArchivo(fechaReferencia)}.csv`;
-  const contenido = `\uFEFF${generarCsvCuentas(cuentas)}`;
-  descargadorCsv.guardar(contenido, nombreArchivo);
-  return nombreArchivo;
+  return descargarConBom(
+    `cuentas_${formatearFechaArchivo(fechaReferencia)}.csv`,
+    generarCsvCuentas(cuentas),
+  );
 }
 
 export function descargarCsvEstadoCuenta(
@@ -208,18 +213,18 @@ export function descargarCsvEstadoCuenta(
   movimientos: readonly MovimientoCuenta[],
   fechaReferencia: Date = new Date(),
 ): string {
-  const nombreArchivo = `estado_cuenta_${numeroCuenta}_${formatearFechaArchivo(fechaReferencia)}.csv`;
-  const contenido = `\uFEFF${generarCsvEstadoCuenta(movimientos)}`;
-  descargadorCsv.guardar(contenido, nombreArchivo);
-  return nombreArchivo;
+  return descargarConBom(
+    `estado_cuenta_${numeroCuenta}_${formatearFechaArchivo(fechaReferencia)}.csv`,
+    generarCsvEstadoCuenta(movimientos),
+  );
 }
 
 export function descargarCsvMovimientos(
   movimientos: readonly MovimientoLibro[],
   fechaReferencia: Date = new Date(),
 ): string {
-  const nombreArchivo = `movimientos_${formatearFechaArchivo(fechaReferencia)}.csv`;
-  const contenido = `\uFEFF${generarCsvMovimientos(movimientos)}`;
-  descargadorCsv.guardar(contenido, nombreArchivo);
-  return nombreArchivo;
+  return descargarConBom(
+    `movimientos_${formatearFechaArchivo(fechaReferencia)}.csv`,
+    generarCsvMovimientos(movimientos),
+  );
 }

@@ -20,18 +20,12 @@ import {
   dibujarLogoSierraMadreVector,
   dibujarParCeldas,
   numerarPaginas,
+  type ColumnaTablaPdf,
 } from "@/lib/pdf/base";
-
-interface ColumnaEstadoCuentaPdf {
-  titulo: string;
-  ancho: number;
-  alineacion?: "left" | "right";
-  obtenerValor: (item: MovimientoCuenta) => string;
-}
 
 export const ANCHO_TABLA_ESTADO_CUENTA = 191.9;
 
-export const COLUMNAS_ESTADO_CUENTA: readonly ColumnaEstadoCuentaPdf[] = [
+export const COLUMNAS_ESTADO_CUENTA: readonly ColumnaTablaPdf<MovimientoCuenta>[] = [
   {
     titulo: "Fecha",
     ancho: 27,

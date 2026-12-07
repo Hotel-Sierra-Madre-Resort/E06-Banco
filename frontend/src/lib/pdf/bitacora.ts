@@ -12,11 +12,11 @@ import {
 import {
   construirPdfListadoApaisado,
   descargadorPdf,
-  type ColumnaTablaApaisada,
+  type ColumnaTablaPdf,
   type PosicionListado,
 } from "@/lib/pdf/base";
 
-const COLUMNAS_BITACORA: readonly ColumnaTablaApaisada<ResumenTransaccion>[] = [
+const COLUMNAS_BITACORA: readonly ColumnaTablaPdf<ResumenTransaccion>[] = [
   {
     titulo: "Folio operación",
     ancho: 28,

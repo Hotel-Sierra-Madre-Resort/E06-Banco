@@ -13,13 +13,13 @@ import {
 import {
   construirPdfListadoApaisado,
   descargadorPdf,
-  type ColumnaTablaApaisada,
+  type ColumnaTablaPdf,
   type PosicionListado,
 } from "@/lib/pdf/base";
 
 export const ANCHO_TABLA_MOVIMIENTOS = 255;
 
-export const COLUMNAS_MOVIMIENTOS: readonly ColumnaTablaApaisada<MovimientoLibro>[] = [
+export const COLUMNAS_MOVIMIENTOS: readonly ColumnaTablaPdf<MovimientoLibro>[] = [
   {
     titulo: "Fecha",
     ancho: 26,

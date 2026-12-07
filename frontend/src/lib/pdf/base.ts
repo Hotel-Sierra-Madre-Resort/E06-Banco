@@ -8,7 +8,7 @@ export interface PosicionListado {
   totalPaginas: number;
 }
 
-export interface ColumnaTablaApaisada<T> {
+export interface ColumnaTablaPdf<T> {
   titulo: string;
   ancho: number;
   alineacion?: "left" | "right";
@@ -19,7 +19,7 @@ export interface OpcionesPdfListadoApaisado<T> {
   subtitulo: string;
   resumenFiltros: string;
   filas: readonly T[];
-  columnas: readonly ColumnaTablaApaisada<T>[];
+  columnas: readonly ColumnaTablaPdf<T>[];
   fechaGeneracion?: Date;
   posicion?: PosicionListado;
   anchoTabla?: number;
@@ -32,7 +32,7 @@ export const descargadorPdf = {
   },
 };
 
-export function describirRegistros(totalFilas: number, posicion?: PosicionListado): string {
+function describirRegistros(totalFilas: number, posicion?: PosicionListado): string {
   if (!posicion) return `Registros exportados: ${totalFilas}`;
   const { total, paginaActual, totalPaginas } = posicion;
   const pagina = `Página ${paginaActual} de ${totalPaginas} del listado`;
@@ -101,7 +101,7 @@ function dibujarEncabezadoListadoApaisado<T>(
 function dibujarCabeceraTablaApaisada<T>(
   doc: jsPDF,
   y: number,
-  columnas: readonly ColumnaTablaApaisada<T>[],
+  columnas: readonly ColumnaTablaPdf<T>[],
   anchoTabla: number,
 ): number {
   const margenX = 12;

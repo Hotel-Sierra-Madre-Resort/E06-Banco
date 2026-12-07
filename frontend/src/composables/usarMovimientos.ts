@@ -184,13 +184,10 @@ export function usarMovimientos() {
   function actualizarNumeroCuenta(valor: string): void {
     const limpio = valor.replace(/\D/g, "").slice(0, 10);
     filtros.numero_cuenta = limpio;
-    if (limpio === "" || CUENTA_EXACTA_RE.test(limpio)) {
-      if (limpio === "" && filtrosAplicados.value.numero_cuenta === "") {
-        return;
-      }
-      cancelarTemporizador();
-      aplicarYRecargar(true);
-    }
+    if (limpio === "" && filtrosAplicados.value.numero_cuenta === "") return;
+    if (limpio !== "" && !CUENTA_EXACTA_RE.test(limpio)) return;
+    cancelarTemporizador();
+    aplicarYRecargar(true);
   }
 
   function actualizarFiltro<
