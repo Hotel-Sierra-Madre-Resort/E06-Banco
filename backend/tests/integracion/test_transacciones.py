@@ -97,6 +97,25 @@ async def test_r06_guarda_los_campos_capturados(cliente, motor):
     assert (fila.estatus, fila.codigo_rechazo) == ("RECHAZADA", "R06")
 
 
+@pytest.mark.parametrize(
+    ("sistema", "folio"),
+    [("BCO", "BCO-2026-000001"), ("RES", "BCO-2026-000001"), ("BCO", "RES-2026-000001")],
+)
+async def test_el_banco_no_es_un_sistema_solicitante_de_la_api(cliente, motor, sistema, folio):
+    respuesta = await cliente.post(
+        URL,
+        json=solicitud_r06(importe=100, sistema_solicitante=sistema, folio_solicitud=folio),
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["codigo_rechazo"] == "R06"
+    fila = await transaccion_guardada(motor)
+    assert (fila.sistema_solicitante, fila.folio_solicitud) == (
+        None if sistema == "BCO" else sistema,
+        None,
+    )
+
+
 async def test_importe_va_como_numero_con_dos_decimales(cliente):
     respuesta = await cliente.post(URL, json=solicitud_r06())
 

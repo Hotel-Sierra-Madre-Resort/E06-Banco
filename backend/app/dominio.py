@@ -29,6 +29,20 @@ class SistemaSolicitante(StrEnum):
     CIO = "CIO"
 
 
+class OrigenTransaccion(StrEnum):
+    """Quién originó una transacción: uno de los 8 sistemas por la API, o el Banco (BCO)."""
+
+    RES = "RES"
+    VST = "VST"
+    VGS = "VGS"
+    SRE = "SRE"
+    SPA = "SPA"
+    GEE = "GEE"
+    GJA = "GJA"
+    CIO = "CIO"
+    BCO = "BCO"
+
+
 class TipoOperacion(StrEnum):
     DEPOSITO = "DEPOSITO"
     RETIRO = "RETIRO"

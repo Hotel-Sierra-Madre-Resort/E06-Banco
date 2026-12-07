@@ -21,6 +21,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.dominio import (
     EstatusCuenta,
+    OrigenTransaccion,
     SistemaSolicitante,
     TipoCliente,
     TipoMovimiento,
@@ -89,7 +90,7 @@ class Transaccion(Base):
             ["codigo_rechazo"], ["codigo_rechazo.codigo"], name="fk_transaccion_codigorechazo"
         ),
         CheckConstraint(
-            valor_en("sistema_solicitante", SistemaSolicitante), name="ck_transaccion_sistema"
+            valor_en("sistema_solicitante", OrigenTransaccion), name="ck_transaccion_sistema"
         ),
         CheckConstraint(valor_en("tipo_operacion", TipoOperacion), name="ck_transaccion_tipo"),
         CheckConstraint(
