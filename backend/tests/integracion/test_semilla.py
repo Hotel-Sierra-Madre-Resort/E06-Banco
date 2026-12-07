@@ -6,14 +6,13 @@ from app.esquemas import EJEMPLOS_SOLTRANSF
 from app.semilla import (
     CLIENTES_DE_LA_DOCENTE,
     CLIENTES_DEL_PR8,
-    CORREO_DE_LA_DOCENTE,
     SISTEMAS,
     cargar_semilla,
 )
 from tests.integracion.datos import MARIANA, contar, enviar, saldo
 
 NOMBRES_DEL_PR8 = {"Mariana Salcido Ruiz", "Luis Fernando Arce Molina", "Hotel Resort Sierra Madre"}
-NOMBRES_DE_LA_DOCENTE = {"María de Jesús Velázquez Mendoza", "Consultoría Tech"}
+NOMBRES_DE_LA_DOCENTE = {"Regina Castañeda Olvera", "Consultoría Tech"}
 # Líderes de los 8 equipos que se conectan con el Banco y nombres de sus áreas.
 TITULARES_POR_SISTEMA = {
     "RES": ("Ángel Antonio Apáez Acuña", "Gestión de Reservas (RES)"),
@@ -146,62 +145,28 @@ async def test_incluye_las_cuentas_inactivas_del_pr8_y_de_la_docente(motor):
     assert inactivas == [("3514126810",), ("4123822407",)]
 
 
-async def test_carga_las_cuentas_de_la_docente(motor):
+async def test_carga_las_cuentas_de_la_docente_con_titulares_y_correos_ficticios(motor):
     await cargar_semilla(motor)
 
     filas = await consultar(
         motor,
         "SELECT numero_cuenta, nombre, tipo_cliente, rfc, correo, saldo, estatus "
         "FROM cuenta JOIN cliente USING (id_cliente) "
-        f"WHERE correo = '{CORREO_DE_LA_DOCENTE}' ORDER BY rfc DESC, saldo DESC",
+        "WHERE rfc IN ('FICM000101AA1', 'FCV000101AA1') ORDER BY rfc DESC, saldo DESC",
     )
-    docente, empresa = "María de Jesús Velázquez Mendoza", "Consultoría Tech"
+    fisica = ("Regina Castañeda Olvera", "GENERAL", "FICM000101AA1", "regina.castaneda@example.com")
+    moral = (
+        "Consultoría Tech",
+        "COMERCIAL",
+        "FCV000101AA1",
+        "contacto.consultoriatech@example.com",
+    )
     assert [tuple(fila) for fila in filas] == [
-        (
-            "7044102836",
-            docente,
-            "GENERAL",
-            "FICM000101AA1",
-            CORREO_DE_LA_DOCENTE,
-            Decimal("50000.00"),
-            "ACTIVA",
-        ),
-        (
-            "4123822407",
-            docente,
-            "GENERAL",
-            "FICM000101AA1",
-            CORREO_DE_LA_DOCENTE,
-            Decimal("1000.00"),
-            "INACTIVA",
-        ),
-        (
-            "4021379037",
-            docente,
-            "GENERAL",
-            "FICM000101AA1",
-            CORREO_DE_LA_DOCENTE,
-            Decimal("100.00"),
-            "ACTIVA",
-        ),
-        (
-            "1169069898",
-            empresa,
-            "COMERCIAL",
-            "FCV000101AA1",
-            CORREO_DE_LA_DOCENTE,
-            Decimal("50000.00"),
-            "ACTIVA",
-        ),
-        (
-            "6079059666",
-            empresa,
-            "COMERCIAL",
-            "FCV000101AA1",
-            CORREO_DE_LA_DOCENTE,
-            Decimal("0.00"),
-            "ACTIVA",
-        ),
+        ("7044102836", *fisica, Decimal("50000.00"), "ACTIVA"),
+        ("4123822407", *fisica, Decimal("1000.00"), "INACTIVA"),
+        ("4021379037", *fisica, Decimal("100.00"), "ACTIVA"),
+        ("1169069898", *moral, Decimal("50000.00"), "ACTIVA"),
+        ("6079059666", *moral, Decimal("0.00"), "ACTIVA"),
     ]
 
 
@@ -271,7 +236,7 @@ async def test_asigna_sistema_y_visibilidad_a_las_33_cuentas(motor):
 
     for cliente_docente in CLIENTES_DE_LA_DOCENTE:
         for cuenta in cliente_docente.cuentas:
-            assert por_numero[cuenta.numero_cuenta] == (None, False)
+            assert por_numero[cuenta.numero_cuenta] == (None, True)
 
 
 async def test_repetir_semilla_restaura_sistema_y_visibilidad_sin_cambiar_saldos(motor):
@@ -285,7 +250,7 @@ async def test_repetir_semilla_restaura_sistema_y_visibilidad_sin_cambiar_saldos
         )
         await conexion.execute(
             text(
-                "UPDATE cuenta SET sistema = 'RES', visible_en_consultas = true, saldo = 4321.00 "
+                "UPDATE cuenta SET sistema = 'RES', visible_en_consultas = false, saldo = 4321.00 "
                 "WHERE numero_cuenta = '7044102836'"
             )
         )
@@ -301,4 +266,4 @@ async def test_repetir_semilla_restaura_sistema_y_visibilidad_sin_cambiar_saldos
         numero: (sistema, visible, saldo_bd) for numero, sistema, visible, saldo_bd in filas
     }
     assert por_numero["2047391856"] == ("RES", True, Decimal("123.45"))
-    assert por_numero["7044102836"] == (None, False, Decimal("4321.00"))
+    assert por_numero["7044102836"] == (None, True, Decimal("4321.00"))

@@ -22,19 +22,21 @@ async def test_listado_vacio(cliente):
     }
 
 
-async def test_con_semilla_excluye_cuentas_docente_y_ordena(motor, cliente):
+async def test_con_semilla_lista_las_33_cuentas_incluidas_las_de_la_docente_y_ordena(
+    motor, cliente
+):
     await cargar_semilla(motor)
 
     respuesta = await cliente.get(RUTA_CUENTAS)
     assert respuesta.status_code == 200
     cuerpo = simplejson.loads(respuesta.text, parse_float=Decimal)
 
-    assert cuerpo["total"] == 28
+    assert cuerpo["total"] == 33
     numeros = [c["numero_cuenta"] for c in cuerpo["cuentas"]]
-    assert len(numeros) == 28
+    assert len(numeros) == 33
 
     cuentas_docente = {c.numero_cuenta for cli in CLIENTES_DE_LA_DOCENTE for c in cli.cuentas}
-    assert set(numeros).isdisjoint(cuentas_docente)
+    assert cuentas_docente <= set(numeros)
 
     # Orden: sistema NULLS FIRST, tipo_cliente (COMERCIAL < GENERAL), numero_cuenta.
     claves_orden = [

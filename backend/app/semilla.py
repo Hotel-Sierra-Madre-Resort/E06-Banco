@@ -69,31 +69,29 @@ CLIENTES_DEL_PR8 = [
 ]
 
 
-# No se publican en la guía: se entregan solo a la docente para que sus saldos no cambien.
-CORREO_DE_LA_DOCENTE = "maria.velazquez@example.com"
+# Cuentas de prueba que se entregan a la docente, con titulares y correos ficticios. Se ven en
+# las consultas como las demás, pero no se publican en la guía.
 CLIENTES_DE_LA_DOCENTE = [
     ClienteSemilla(
         "FICM000101AA1",
-        "María de Jesús Velázquez Mendoza",
+        "Regina Castañeda Olvera",
         TipoCliente.GENERAL,
         [
-            CuentaSemilla("7044102836", CON_FONDOS, visible_en_consultas=False),
-            CuentaSemilla("4021379037", SALDO_BAJO, visible_en_consultas=False),
-            CuentaSemilla(
-                "4123822407", Decimal("1000.00"), EstatusCuenta.INACTIVA, visible_en_consultas=False
-            ),
+            CuentaSemilla("7044102836", CON_FONDOS),
+            CuentaSemilla("4021379037", SALDO_BAJO),
+            CuentaSemilla("4123822407", Decimal("1000.00"), EstatusCuenta.INACTIVA),
         ],
-        CORREO_DE_LA_DOCENTE,
+        "regina.castaneda@example.com",
     ),
     ClienteSemilla(
         "FCV000101AA1",
         "Consultoría Tech",
         TipoCliente.COMERCIAL,
         [
-            CuentaSemilla("6079059666", SIN_SALDO, visible_en_consultas=False),
-            CuentaSemilla("1169069898", CON_FONDOS, visible_en_consultas=False),
+            CuentaSemilla("6079059666", SIN_SALDO),
+            CuentaSemilla("1169069898", CON_FONDOS),
         ],
-        CORREO_DE_LA_DOCENTE,
+        "contacto.consultoriatech@example.com",
     ),
 ]
 
