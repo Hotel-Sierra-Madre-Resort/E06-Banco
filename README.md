@@ -14,11 +14,11 @@ El servicio expone un endpoint de negocio para transacciones y varias rutas de c
     - si es igual, es DEPOSITO;
     - si viene vacía, nula o no viene, es RETIRO.
   - Si llega de nuevo un `folio_solicitud` que ya se procesó, se devuelve el comprobante original y no se vuelve a procesar.
-- `GET /api/transacciones`: consulta paginada y filtrada (`q`, `estatus`, `codigo_rechazo`, `tipo_operacion`, `sistema_solicitante`, `desde`, `hasta`, `limite`, `desplazamiento`) para la bitácora de transacciones (**IG 6.1**). `desde` y `hasta` son fechas `AAAA-MM-DD` e incluyen el día completo; si `desde` es posterior a `hasta`, responde 422.
+- `GET /api/transacciones`: consulta paginada y filtrada (`q`, `estatus`, `codigo_rechazo`, `tipo_operacion`, `sistema_solicitante`, `desde`, `hasta`, `limite`, `desplazamiento`) para la bitácora de transacciones. `desde` y `hasta` son fechas `AAAA-MM-DD` e incluyen el día completo; si `desde` es posterior a `hasta`, responde 422.
 - `GET /api/transacciones/{folio_operacion}`: detalle completo con `titular_origen`, `motivo_rechazo`, `fecha_hora_solicitud` y los movimientos generados.
-- `GET /api/resumen`: totales, actividad por sistema, rechazos por código, por tipo y por día para el panel de integración (**IG 6.2**). Acepta `desde` y `hasta`.
-- `GET /api/cuentas`: cuentas con su saldo actual (`q`, `sistema`, `tipo_cliente`, `estatus`, `limite`, `desplazamiento`) para **IG 6.3**. Nunca incluye el RFC ni el correo.
-- `GET /api/cuentas/{numero_cuenta}` y `GET /api/cuentas/{numero_cuenta}/movimientos`: detalle de la cuenta y estado de cuenta del periodo (saldo inicial, abonos, cargos, saldo final y movimientos) para **IG 6.4**. Las cuentas de la docente no se exponen y responden 404.
+- `GET /api/resumen`: totales, actividad por sistema, rechazos por código, por tipo y por día para el panel de integración. Acepta `desde` y `hasta`.
+- `GET /api/cuentas`: cuentas con su saldo actual (`q`, `sistema`, `tipo_cliente`, `estatus`, `limite`, `desplazamiento`) para la vista de cuentas. Nunca incluye el RFC ni el correo.
+- `GET /api/cuentas/{numero_cuenta}` y `GET /api/cuentas/{numero_cuenta}/movimientos`: detalle de la cuenta y estado de cuenta del periodo (saldo inicial, abonos, cargos, saldo final y movimientos) para el estado de cuenta. Las cuentas de la docente no se exponen y responden 404.
 - `GET /api/salud`: responde 200 si la base de datos contesta y 503 si no.
 
 Todas las consultas responden con `Cache-Control: no-store`.
@@ -53,9 +53,9 @@ docker compose run --rm migraciones python -m app.semilla
 
 Después abre:
 
-- http://localhost:8080/ — Bitácora de transacciones (**IG 6.1**, solo lectura, con exportación CSV/PDF y formatos oficiales **FR06-03** / **FR06-04**).
-- http://localhost:8080/panel — Panel de integración (**IG 6.2**).
-- http://localhost:8080/cuentas — Cuentas y saldos (**IG 6.3**); cada cuenta abre su estado de cuenta (**IG 6.4**) con exportación CSV/PDF.
+- http://localhost:8080/ — Bitácora de transacciones (solo lectura, con exportación CSV/PDF y formatos oficiales **FR06-03** / **FR06-04**).
+- http://localhost:8080/panel — Panel de integración.
+- http://localhost:8080/cuentas — Cuentas y saldos; cada cuenta abre su estado de cuenta con exportación CSV/PDF.
 - http://localhost:8080/guia/ — Guía de integración.
 - http://localhost:8080/docs — Contrato OpenAPI interactivo.
 
@@ -136,7 +136,7 @@ Para construir la guía de integración desde la raíz:
 uv run --project backend --group docs mkdocs build --strict
 ```
 
-### Frontend (IG 6.1–6.4)
+### Frontend
 
 Requisitos: Node 24+ y `pnpm` 12.18.0. Con el stack local levantado (`docker compose up -d`), `vite` reenvía `/api/*`, `/docs`, `/redoc` y `/openapi.json` a `http://localhost:${PUERTO_LOCAL:-8080}`.
 
@@ -165,7 +165,7 @@ frontend/
     components/    layout Concierge, bitácora, panel, cuentas y formatos FR06-03/FR06-04
     composables/   tema claro/oscuro y consultas de cada vista
     lib/           formateo MXN/Hermosillo, series, exportación CSV y PDF vectorial
-    pages/         Bitácora (IG 6.1), Panel (IG 6.2), Cuentas (IG 6.3) y Estado de cuenta (IG 6.4)
+    pages/         Bitácora, Panel, Cuentas y Estado de cuenta
   tests/           pruebas unitarias en Vitest
 guia/              documentación de integración (MkDocs)
 nginx/             configuración local y de producción (SPA + API)
