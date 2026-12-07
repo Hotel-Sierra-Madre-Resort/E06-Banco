@@ -74,6 +74,8 @@ describe("exportación PDF de la bitácora", () => {
     expect(texto.startsWith("%PDF-")).toBe(true);
     expect(documento.getNumberOfPages()).toBe(1);
     expect(texto).toContain("SIERRA MADRE HOTEL RESORT");
+    expect(texto).toContain("Solo lectura");
+    expect(texto).not.toContain("IG 6");
     expect(texto).toContain("OP-2026-000001");
     expect(texto).toContain("$16,650.00");
     expect(texto).toContain("R06");
@@ -276,6 +278,8 @@ describe("exportación PDF de la bitácora", () => {
     expect(texto.startsWith("%PDF-")).toBe(true);
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(2);
     expect(texto).toContain("SIERRA MADRE");
+    expect(texto).toContain("Solo lectura");
+    expect(texto).not.toContain("IG 6");
     expect(texto).toContain("6620318475");
     expect(texto).toContain("OP-2026-000100");
     expect(texto).toContain("OP-2026-000144");

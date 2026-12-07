@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-vue-next";
 
 import type { ResumenCuenta } from "@/api/cuentas";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { UMBRAL_SALDO_BAJO, formatearFechaHoraTabla, formatearImporte } from "@/lib/formato";
+import { formatearFechaHoraTabla, formatearImporte } from "@/lib/formato";
 import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryUrl";
 
 defineProps<{
@@ -43,7 +43,6 @@ const { copiado: numeroCopiado, copiar: copiarNumero } = usarPortapapeles(1500);
             <th class="px-3 py-2.5 text-left">Número</th>
             <th class="px-3 py-2.5 text-left">Titular</th>
             <th class="px-3 py-2.5 text-left">Tipo</th>
-            <th class="px-3 py-2.5 text-left">Sistema</th>
             <th class="px-3 py-2.5 text-left">Estatus</th>
             <th class="px-3 py-2.5 text-right">Saldo</th>
             <th class="px-3 py-2.5 text-left">Último movimiento</th>
@@ -92,12 +91,6 @@ const { copiado: numeroCopiado, copiar: copiarNumero } = usarPortapapeles(1500);
               </span>
             </td>
             <td class="px-3 py-2.5">
-              <span v-if="cuenta.sistema" class="font-semibold text-foreground">
-                {{ cuenta.sistema }}
-              </span>
-              <span v-else class="text-xs text-muted-foreground">Común</span>
-            </td>
-            <td class="px-3 py-2.5">
               <span
                 :data-testid="`estatus-${cuenta.numero_cuenta}`"
                 :class="[
@@ -112,14 +105,6 @@ const { copiado: numeroCopiado, copiar: copiarNumero } = usarPortapapeles(1500);
             </td>
             <td class="px-3 py-2.5 text-right whitespace-nowrap cifra-tabular">
               <span class="font-medium text-foreground">{{ formatearImporte(cuenta.saldo) }}</span>
-              <span
-                v-if="cuenta.saldo < UMBRAL_SALDO_BAJO"
-                :data-testid="`saldo-bajo-${cuenta.numero_cuenta}`"
-                title="Menor a $1,000.00: probable R03"
-                class="ml-1.5 inline-block rounded border border-warning-border bg-warning-muted px-1.5 py-0.5 text-[11px] font-medium text-warning-muted-foreground"
-              >
-                Saldo bajo
-              </span>
             </td>
             <td
               class="px-3 py-2.5 text-xs whitespace-nowrap"
