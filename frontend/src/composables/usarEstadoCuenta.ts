@@ -14,7 +14,7 @@ import {
   fechaIsoValida,
   serializarQueryCanonica,
   type TamanoPagina,
-} from "@/lib/queryBitacora";
+} from "@/lib/queryUrl";
 import {
   claveConsultaEstadoCuenta,
   construirQueryEstadoCuenta,

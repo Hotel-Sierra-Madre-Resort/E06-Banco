@@ -11,7 +11,7 @@ import {
   primerValor,
   serializarQueryCanonica,
   type TamanoPagina,
-} from "@/lib/queryBitacora";
+} from "@/lib/queryUrl";
 
 export interface EstadoFiltrosCuentas {
   q: string;

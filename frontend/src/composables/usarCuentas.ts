@@ -8,7 +8,7 @@ import {
   type TipoCliente,
 } from "@/api/cuentas";
 import { ErrorServicio, type SistemaSolicitante } from "@/api/transacciones";
-import { MAX_DESPLAZAMIENTO, serializarQueryCanonica, type TamanoPagina } from "@/lib/queryBitacora";
+import { MAX_DESPLAZAMIENTO, serializarQueryCanonica, type TamanoPagina } from "@/lib/queryUrl";
 import {
   claveCuentasQuery,
   construirQueryCuentas,

@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { INTERVALO_AUTO_REFRESCO_MS } from "@/composables/usarTransacciones";
 import {
-  TAMANOS_PAGINA,
   claveConsultaListado,
   construirQueryDesdeEstado,
   leerEstadoDesdeQuery,
-  serializarQueryCanonica,
 } from "@/lib/queryBitacora";
+import { TAMANOS_PAGINA, serializarQueryCanonica } from "@/lib/queryUrl";
 
 describe("helpers de query URL para bitácora", () => {
   it("expone los tamaños de página y el intervalo de auto-refresco esperados", () => {

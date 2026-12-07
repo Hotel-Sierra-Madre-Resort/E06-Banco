@@ -8,7 +8,7 @@ import {
   primerValor,
   serializarQueryCanonica,
   type TamanoPagina,
-} from "@/lib/queryBitacora";
+} from "@/lib/queryUrl";
 import { calcularRangoDias } from "@/lib/series";
 
 export const LIMITE_MOVIMIENTOS_DEFECTO: TamanoPagina = 25;

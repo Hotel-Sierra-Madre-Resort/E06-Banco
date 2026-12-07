@@ -14,7 +14,7 @@ import { computed } from "vue";
 
 import type { ResumenTransaccion } from "@/api/transacciones";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryBitacora";
+import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryUrl";
 import {
   etiquetaEstatus,
   etiquetaTipoOperacion,

@@ -1,6 +1,6 @@
 import type { LocationQuery } from "vue-router";
 
-import { leerRangoFechas, serializarQueryCanonica } from "@/lib/queryBitacora";
+import { leerRangoFechas, serializarQueryCanonica } from "@/lib/queryUrl";
 
 export interface EstadoPanelUrl {
   desde: string;

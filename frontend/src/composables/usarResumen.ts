@@ -3,7 +3,7 @@ import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 
 import { obtenerResumen, type ResumenOperacion } from "@/api/resumen";
 import { ErrorServicio } from "@/api/transacciones";
-import { fechaIsoValida, serializarQueryCanonica } from "@/lib/queryBitacora";
+import { fechaIsoValida, serializarQueryCanonica } from "@/lib/queryUrl";
 import {
   clavePanelQuery,
   construirQueryPanel,

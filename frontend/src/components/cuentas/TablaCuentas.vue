@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-vue-next";
 import type { ResumenCuenta } from "@/api/cuentas";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
 import { UMBRAL_SALDO_BAJO, formatearFechaHoraTabla, formatearImporte } from "@/lib/formato";
-import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryBitacora";
+import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryUrl";
 
 defineProps<{
   cuentas: readonly ResumenCuenta[];

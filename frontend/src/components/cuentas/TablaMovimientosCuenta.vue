@@ -8,7 +8,7 @@ import {
   formatearFechaHoraTabla,
   formatearImporte,
 } from "@/lib/formato";
-import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryBitacora";
+import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryUrl";
 
 defineProps<{
   movimientos: readonly MovimientoCuenta[];
