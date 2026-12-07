@@ -129,7 +129,9 @@ class ProcesadorTransacciones:
             logger.exception(
                 "Error técnico al aplicar el ajuste del Banco a %s", ajuste.numero_cuenta
             )
+        return await self.registrar_ajuste_r05(ajuste)
 
+    async def registrar_ajuste_r05(self, ajuste: AjusteDelBanco) -> TransaccionDetallada:
         async with self.sesion.begin():
             motivos = await self.transacciones.motivos_de_rechazo()
             titular = await self.cuentas.titular_de(ajuste.numero_cuenta)

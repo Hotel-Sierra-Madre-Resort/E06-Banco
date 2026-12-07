@@ -4,6 +4,9 @@ from decimal import Decimal
 
 import pytest
 
+from app.configuracion import Configuracion
+from app.main import crear_app
+from tests.integracion.contrato import cliente_que_valida_el_contrato
 from tests.integracion.datos import contar, movimientos, saldo, transaccion_guardada
 from tests.integracion.fallas import FALLAS, inyectar_falla_al_abonar
 
@@ -226,8 +229,6 @@ async def test_clave_erronea_responde_401_sin_registrar(cliente, motor, crear_cu
 
 
 async def test_sin_clave_configurada_responde_503(crear_app_de_pruebas, motor, crear_cuenta):
-    from tests.integracion.contrato import cliente_que_valida_el_contrato
-
     await crear_cuenta(CUENTA, titular=TITULAR)
     async with cliente_que_valida_el_contrato(crear_app_de_pruebas()) as cliente:
         respuesta = await enviar_ajuste(cliente, ajuste())
@@ -238,10 +239,6 @@ async def test_sin_clave_configurada_responde_503(crear_app_de_pruebas, motor, c
 
 
 async def test_bd_caida_responde_503_sin_exponer_el_error():
-    from app.configuracion import Configuracion
-    from app.main import crear_app
-    from tests.integracion.contrato import cliente_que_valida_el_contrato
-
     sin_bd = Configuracion(
         _env_file=None,
         url_bd="postgresql+asyncpg://banco:clave@127.0.0.1:1/banco_pruebas",
@@ -259,8 +256,6 @@ async def test_bd_caida_responde_503_sin_exponer_el_error():
 
 
 async def test_el_ajuste_no_notifica_a_gee(crear_app_de_pruebas, crear_cuenta):
-    from tests.integracion.contrato import cliente_que_valida_el_contrato
-
     class NotificadorEspia:
         def __init__(self) -> None:
             self.comprobantes: list[object] = []
