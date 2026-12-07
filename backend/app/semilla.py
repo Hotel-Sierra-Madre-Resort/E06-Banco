@@ -12,11 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.bd import crear_motor
 from app.configuracion import obtener_configuracion
 from app.dominio import EstatusCuenta, SistemaSolicitante, TipoCliente
-from app.modelos import Cliente, Cuenta
+from app.modelos import Cliente, Cuenta, Movimiento
 
 FECHA_APERTURA = date(2026, 1, 1)
 CON_FONDOS = Decimal("50000.00")
-SALDO_BAJO = Decimal("100.00")
 SIN_SALDO = Decimal("0.00")
 # Los RFC ficticios de la semilla: "FIC" + "PR8" o la clave del sistema + 7 dígitos.
 PATRON_RFC_DE_LA_SEMILLA = rf"^FIC(PR8|{'|'.join(SistemaSolicitante)})[0-9]{{7}}$"
@@ -76,21 +75,14 @@ CLIENTES_DE_LA_DOCENTE = [
         "FICM000101AA1",
         "Regina Castañeda Olvera",
         TipoCliente.GENERAL,
-        [
-            CuentaSemilla("7044102836", CON_FONDOS),
-            CuentaSemilla("4021379037", SALDO_BAJO),
-            CuentaSemilla("4123822407", Decimal("1000.00"), EstatusCuenta.INACTIVA),
-        ],
+        [CuentaSemilla("7044102836", CON_FONDOS)],
         "regina.castaneda@example.com",
     ),
     ClienteSemilla(
         "FCV000101AA1",
         "Consultoría Tech",
         TipoCliente.COMERCIAL,
-        [
-            CuentaSemilla("6079059666", SIN_SALDO),
-            CuentaSemilla("1169069898", CON_FONDOS),
-        ],
+        [CuentaSemilla("1169069898", CON_FONDOS)],
         "contacto.consultoriatech@example.com",
     ),
 ]
@@ -98,14 +90,13 @@ CLIENTES_DE_LA_DOCENTE = [
 
 @dataclass(frozen=True)
 class SistemaSemilla:
-    """Cuentas de un sistema solicitante: la receptora del área y dos del líder del equipo."""
+    """Cuentas de un sistema solicitante: la receptora del área y la del líder del equipo."""
 
     sistema: SistemaSolicitante
     lider: str
     area: str
     receptora: str
     con_fondos: str
-    saldo_bajo: str
 
 
 SISTEMAS = [
@@ -115,7 +106,6 @@ SISTEMAS = [
         "Gestión de Reservas (RES)",
         receptora="2047391856",
         con_fondos="6620318475",
-        saldo_bajo="4185092736",
     ),
     SistemaSemilla(
         SistemaSolicitante.VST,
@@ -123,7 +113,6 @@ SISTEMAS = [
         "Venta de Servicios Turísticos (VST)",
         receptora="5520190034",
         con_fondos="1193833789",
-        saldo_bajo="3307518264",
     ),
     SistemaSemilla(
         SistemaSolicitante.VGS,
@@ -131,7 +120,6 @@ SISTEMAS = [
         "Venta y Gestión de Souvenirs (VGS)",
         receptora="7731045829",
         con_fondos="2290463718",
-        saldo_bajo="9046271385",
     ),
     SistemaSemilla(
         SistemaSolicitante.SRE,
@@ -139,7 +127,6 @@ SISTEMAS = [
         "Servicio de Restaurante (SRE)",
         receptora="4418720593",
         con_fondos="8853016247",
-        saldo_bajo="1672938450",
     ),
     SistemaSemilla(
         SistemaSolicitante.SPA,
@@ -147,7 +134,6 @@ SISTEMAS = [
         "Gestión de Spa (SPA)",
         receptora="6094582731",
         con_fondos="3729104658",
-        saldo_bajo="5381627049",
     ),
     SistemaSemilla(
         SistemaSolicitante.GEE,
@@ -155,7 +141,6 @@ SISTEMAS = [
         "Gestión y Ejecución de Eventos (GEE)",
         receptora="9217463805",
         con_fondos="4560281937",
-        saldo_bajo="7108354926",
     ),
     SistemaSemilla(
         SistemaSolicitante.GJA,
@@ -163,7 +148,6 @@ SISTEMAS = [
         "Gestión de Juegos y Apuestas del Casino (GJA)",
         receptora="1846093572",
         con_fondos="6375920481",
-        saldo_bajo="2953817604",
     ),
     SistemaSemilla(
         SistemaSolicitante.CIO,
@@ -171,7 +155,6 @@ SISTEMAS = [
         "Servicio de Recepción (CIO)",
         receptora="8402736195",
         con_fondos="5168049327",
-        saldo_bajo="3691524087",
     ),
 ]
 
@@ -189,10 +172,7 @@ def clientes_del_sistema(sistema: SistemaSemilla) -> list[ClienteSemilla]:
             f"FIC{clave}0000002",
             sistema.lider,
             TipoCliente.GENERAL,
-            [
-                CuentaSemilla(sistema.con_fondos, CON_FONDOS, sistema=clave),
-                CuentaSemilla(sistema.saldo_bajo, SALDO_BAJO, sistema=clave),
-            ],
+            [CuentaSemilla(sistema.con_fondos, CON_FONDOS, sistema=clave)],
         ),
     ]
 
@@ -202,6 +182,22 @@ CLIENTES = (
     + CLIENTES_DE_LA_DOCENTE
     + [cliente for sistema in SISTEMAS for cliente in clientes_del_sistema(sistema)]
 )
+
+# Cuentas que la semilla creaba y ya no: las de saldo bajo de los líderes y las extra de los
+# clientes de la docente. Cada cliente se queda solo con su cuenta con fondos.
+CUENTAS_RETIRADAS = [
+    "4185092736",
+    "3307518264",
+    "9046271385",
+    "1672938450",
+    "5381627049",
+    "7108354926",
+    "2953817604",
+    "3691524087",
+    "4021379037",
+    "4123822407",
+    "6079059666",
+]
 
 
 async def guardar_cliente(conexion: AsyncConnection, cliente: ClienteSemilla) -> int:
@@ -234,6 +230,16 @@ async def guardar_cuenta(conexion: AsyncConnection, cuenta: CuentaSemilla, id_cl
     await conexion.execute(consulta.on_conflict_do_update(constraint="pk_cuenta", set_=datos))
 
 
+async def borrar_cuentas_retiradas(conexion: AsyncConnection) -> None:
+    # Una cuenta con movimientos no se borra: la llave foránea de movimiento lo impediría.
+    await conexion.execute(
+        delete(Cuenta).where(
+            Cuenta.numero_cuenta.in_(CUENTAS_RETIRADAS),
+            ~exists().where(Movimiento.numero_cuenta == Cuenta.numero_cuenta),
+        )
+    )
+
+
 async def borrar_clientes_que_ya_no_estan_en_la_semilla(conexion: AsyncConnection) -> None:
     # Al cambiar la semilla, un cliente suyo puede quedarse sin cuentas, como los "Titular
     # pendiente" cuando las cuentas pasaron al líder. Solo se tocan RFC con su formato exacto.
@@ -252,6 +258,7 @@ async def cargar_semilla(motor: AsyncEngine) -> None:
             id_cliente = await guardar_cliente(conexion, cliente)
             for cuenta in cliente.cuentas:
                 await guardar_cuenta(conexion, cuenta, id_cliente)
+        await borrar_cuentas_retiradas(conexion)
         await borrar_clientes_que_ya_no_estan_en_la_semilla(conexion)
 
 
