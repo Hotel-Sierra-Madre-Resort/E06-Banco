@@ -1,12 +1,26 @@
 import logging
+from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dominio import ZONA_HORARIA, CodigoRechazo, Estatus, TipoMovimiento
+from app.dominio import (
+    ZONA_HORARIA,
+    CodigoRechazo,
+    Estatus,
+    OrigenTransaccion,
+    TipoMovimiento,
+    TipoOperacion,
+    folio_del_banco,
+)
 from app.modelos import Movimiento, Transaccion
 from app.repositorios.cuentas import RepositorioCuentas
-from app.repositorios.transacciones import FolioSolicitudRepetido, RepositorioTransacciones
+from app.repositorios.transacciones import (
+    FolioSolicitudRepetido,
+    RepositorioTransacciones,
+    TransaccionDetallada,
+)
 from app.servicios.reglas import (
     SolicitudValidada,
     evaluar_cuentas,
@@ -18,6 +32,37 @@ logger = logging.getLogger(__name__)
 
 def ahora_en_hermosillo() -> datetime:
     return datetime.now(ZONA_HORARIA).replace(microsecond=0, tzinfo=None)
+
+
+class CuentaNoEncontrada(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class AjusteDelBanco:
+    """Depósito o retiro que el Banco aplica desde su ventanilla a una de sus cuentas."""
+
+    numero_cuenta: str
+    tipo_operacion: TipoOperacion
+    importe: Decimal
+    concepto: str
+
+    def como_solicitud(
+        self, folio_operacion: str, titular: str | None, fecha_hora: datetime
+    ) -> SolicitudValidada:
+        es_deposito = self.tipo_operacion == TipoOperacion.DEPOSITO
+        return SolicitudValidada(
+            folio_solicitud=folio_del_banco(folio_operacion),
+            sistema_solicitante=OrigenTransaccion.BCO,
+            tipo_operacion=self.tipo_operacion,
+            fecha_hora_solicitud=fecha_hora,
+            cuenta_origen=self.numero_cuenta,
+            cuenta_destino=self.numero_cuenta if es_deposito else None,
+            titular_origen=titular,
+            importe=self.importe,
+            concepto=self.concepto,
+            campos_invalidos=frozenset(),
+        )
 
 
 class ProcesadorTransacciones:
@@ -73,6 +118,45 @@ class ProcesadorTransacciones:
             transaccion = nueva_transaccion(solicitud, folio, fecha_hora, CodigoRechazo.R05)
             await self.transacciones.registrar(transaccion, [])
         return transaccion
+
+    async def procesar_ajuste(self, ajuste: AjusteDelBanco) -> TransaccionDetallada:
+        """Aplica el ajuste con las mismas reglas que una transacción; R05 si falla al aplicarlo."""
+        try:
+            return await self.aplicar_ajuste(ajuste)
+        except CuentaNoEncontrada:
+            raise
+        except Exception:
+            logger.exception(
+                "Error técnico al aplicar el ajuste del Banco a %s", ajuste.numero_cuenta
+            )
+
+        async with self.sesion.begin():
+            fecha_hora = ahora_en_hermosillo()
+            folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
+            solicitud = ajuste.como_solicitud(folio, None, fecha_hora)
+            transaccion = nueva_transaccion(solicitud, folio, fecha_hora, CodigoRechazo.R05)
+            await self.transacciones.registrar(transaccion, [])
+            motivo = await self.transacciones.motivo_de_rechazo(CodigoRechazo.R05)
+        return TransaccionDetallada(transaccion, None, motivo, [])
+
+    async def aplicar_ajuste(self, ajuste: AjusteDelBanco) -> TransaccionDetallada:
+        async with self.sesion.begin():
+            cuentas = await self.cuentas.bloquear({ajuste.numero_cuenta})
+            cuenta = cuentas.get(ajuste.numero_cuenta)
+            if cuenta is None:
+                raise CuentaNoEncontrada(ajuste.numero_cuenta)
+            fecha_hora = ahora_en_hermosillo()
+            folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
+            # El Banco opera sobre la cuenta a nombre de su titular: R04 no aplica.
+            solicitud = ajuste.como_solicitud(folio, cuenta.titular, fecha_hora)
+            rechazo = evaluar_cuentas(
+                ajuste.tipo_operacion, cuenta, None, cuenta.titular, ajuste.importe
+            )
+            movimientos = [] if rechazo else await self.aplicar_movimientos(folio, solicitud)
+            transaccion = nueva_transaccion(solicitud, folio, fecha_hora, rechazo)
+            await self.transacciones.registrar(transaccion, movimientos)
+            motivo = await self.transacciones.motivo_de_rechazo(rechazo) if rechazo else None
+        return TransaccionDetallada(transaccion, cuenta.titular, motivo, movimientos)
 
     async def evaluar_cuentas_bloqueadas(
         self, solicitud: SolicitudValidada

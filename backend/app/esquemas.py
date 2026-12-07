@@ -1,10 +1,19 @@
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Any, Literal
 
 import simplejson
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    StringConstraints,
+    WithJsonSchema,
+)
 
 from app.dominio import (
     PATRON_FOLIO_OPERACION,
@@ -12,13 +21,14 @@ from app.dominio import (
     CodigoRechazo,
     Estatus,
     EstatusCuenta,
+    OrigenTransaccion,
     SistemaSolicitante,
     TipoCliente,
     TipoMovimiento,
     TipoOperacion,
 )
 from app.modelos import Movimiento, Transaccion
-from app.servicios.reglas import PATRON_CUENTA, PATRON_FOLIO
+from app.servicios.reglas import LIMITE_IMPORTE, PATRON_CUENTA, PATRON_FOLIO, es_almacenable
 
 NumeroCuenta = Annotated[
     str, Field(pattern=f"^{PATRON_CUENTA.pattern}$", min_length=10, max_length=10)
@@ -139,7 +149,7 @@ class EdoTransf(BaseModel):
 
 
 class ResumenTransaccion(EdoTransf):
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     concepto: str | None
 
     @classmethod
@@ -202,6 +212,48 @@ class DetalleTransaccion(ResumenTransaccion):
             fecha_hora_solicitud=solicitud,
             movimientos=[DetalleMovimiento.desde_movimiento(m) for m in movimientos],
         )
+
+
+class TipoAjuste(StrEnum):
+    DEPOSITO = "DEPOSITO"
+    RETIRO = "RETIRO"
+
+
+def exigir_almacenable(texto: str) -> str:
+    if not es_almacenable(texto):
+        raise ValueError("El concepto contiene caracteres no admitidos")
+    return texto
+
+
+class SolicitudAjuste(BaseModel):
+    """Depósito o retiro que el Banco aplica desde su ventanilla."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "numero_cuenta": "7044102836",
+                    "tipo": "DEPOSITO",
+                    "importe": 5000.00,
+                    "concepto": "Recarga de fondos para pruebas",
+                }
+            ]
+        },
+    )
+
+    numero_cuenta: NumeroCuenta
+    tipo: TipoAjuste
+    importe: Annotated[
+        Decimal,
+        Field(gt=0, lt=LIMITE_IMPORTE, decimal_places=2, allow_inf_nan=False),
+        WithJsonSchema({"type": "number", "format": "double", "exclusiveMinimum": 0}),
+    ]
+    concepto: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+        AfterValidator(exigir_almacenable),
+    ]
 
 
 class EstadoSalud(BaseModel):
