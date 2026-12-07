@@ -39,3 +39,13 @@ def test_la_guia_no_menciona_las_cuentas_de_la_docente():
 
     for numero in cuentas_de(CLIENTES_DE_LA_DOCENTE):
         assert numero not in texto
+
+
+def test_la_guia_publica_no_menciona_la_ventanilla():
+    raiz_guia = PAGINAS_DE_CUENTAS.parent
+    texto = "".join(
+        pagina.read_text(encoding="utf-8") for pagina in raiz_guia.rglob("*.md")
+    ).lower()
+
+    for termino in ("ventanilla", "/api/ajustes", "clave_ventanilla"):
+        assert termino not in texto

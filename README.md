@@ -19,6 +19,8 @@ El servicio expone un endpoint de negocio para transacciones y varias rutas de c
 - `GET /api/resumen`: totales, actividad por sistema, rechazos por código, por tipo y por día para el panel de integración. Acepta `desde` y `hasta`.
 - `GET /api/cuentas`: cuentas con su saldo actual (`q`, `sistema`, `tipo_cliente`, `estatus`, `limite`, `desplazamiento`) para la vista de cuentas. Nunca incluye el RFC ni el correo.
 - `GET /api/cuentas/{numero_cuenta}` y `GET /api/cuentas/{numero_cuenta}/movimientos`: detalle de la cuenta y estado de cuenta del periodo (saldo inicial, abonos, cargos, saldo final y movimientos) para el estado de cuenta.
+- `GET /api/movimientos`: libro contable global de movimientos (`q`, `numero_cuenta`, `tipo_movimiento`, `tipo_operacion`, `sistema_solicitante` incluyendo `BCO`, `desde`/`hasta`, paginación).
+- `POST /api/ajustes`: depósito o retiro administrativo desde la ventanilla del Banco (registrado con sistema origen `BCO`). Requiere `Authorization: Bearer <CLAVE_VENTANILLA>` (mínimo 32 caracteres); si `CLAVE_VENTANILLA` está vacía, responde `503` (`VENTANILLA_DESHABILITADA`). Protegido en nginx con límite de 5 peticiones por minuto por IP.
 - `GET /api/salud`: responde 200 si la base de datos contesta y 503 si no.
 
 Todas las consultas responden con `Cache-Control: no-store`.
@@ -56,11 +58,14 @@ Después abre:
 - http://localhost:8080/ — Bitácora de transacciones (solo lectura, con exportación CSV/PDF y formatos oficiales **FR06-03** / **FR06-04**).
 - http://localhost:8080/panel — Panel de integración.
 - http://localhost:8080/cuentas — Cuentas y saldos; cada cuenta abre su estado de cuenta con exportación CSV/PDF.
+- http://localhost:8080/movimientos — Libro de movimientos contables con exportación CSV/PDF.
+- http://localhost:8080/ventanilla — Ventanilla administrativa del Banco para aplicar depósitos y retiros con clave Bearer.
 - http://localhost:8080/guia/ — Guía de integración.
 - http://localhost:8080/docs — Contrato OpenAPI interactivo.
 
 - Al arrancar, la API aplica las migraciones de la base de datos.
 - La semilla carga cuentas de prueba. Puedes ejecutarla más de una vez: no duplica cuentas ni cambia saldos.
+- Si vas a probar `/ventanilla` o `POST /api/ajustes` en local, define `CLAVE_VENTANILLA` en `.env` con al menos 32 caracteres (vacía los deshabilita con `503`).
 - Si el puerto 8080 está ocupado, cambia `PUERTO_LOCAL` en `.env`.
 
 Para probarlo rápido:
@@ -152,19 +157,19 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 backend/
   app/
     api/           endpoints HTTP
-    servicios/     reglas R01–R06 y flujo de la transacción
-    repositorios/  acceso a cuentas y transacciones
-    esquemas.py    SolTransf, EdoTransf, consultas de bitácora, resumen y cuentas, y Error
+    servicios/     reglas R01–R06, flujo de transacciones, ajustes de ventanilla y consulta de movimientos
+    repositorios/  acceso a cuentas, movimientos y transacciones
+    esquemas.py    SolTransf, EdoTransf, SolicitudAjuste, consultas de bitácora, resumen, cuentas y movimientos, y Error
     semilla.py     cuentas de prueba
   alembic/         migraciones
   tests/           pruebas unitarias y de integración
 frontend/
   src/
     api/           cliente HTTP tipado
-    components/    layout Concierge, bitácora, panel, cuentas y formatos FR06-03/FR06-04
-    composables/   tema claro/oscuro y consultas de cada vista
+    components/    layout Concierge, bitácora, panel, cuentas, movimientos, ventanilla y formatos FR06-03/FR06-04
+    composables/   tema claro/oscuro, ventanilla y consultas de cada vista
     lib/           formateo MXN/Hermosillo, series, exportación CSV y PDF vectorial
-    pages/         Bitácora, Panel, Cuentas y Estado de cuenta
+    pages/         Bitácora, Panel, Cuentas, Estado de cuenta, Libro de movimientos y Ventanilla
   tests/           pruebas unitarias en Vitest
 guia/              documentación de integración (MkDocs)
 nginx/             configuración local y de producción (SPA + API)
@@ -179,4 +184,4 @@ Cada merge a `main` se despliega solo: el CI corre las pruebas y, si pasan, un w
 
 - **Fase 1:** el servicio de la API. Terminada.
 - **Fase 2:** CI/CD, producción y pruebas de interconectividad. Terminada; falta la revisión de la docente.
-- **Fase 3:** junto con los demás equipos. Ya están la bitácora, el panel de integración, las cuentas y el estado de cuenta; falta la autenticación.
+- **Fase 3:** junto con los demás equipos. Ya están la bitácora, el panel de integración, las cuentas, el estado de cuenta, el libro de movimientos y la ventanilla administrativa con clave Bearer; falta la autenticación de sesiones de usuario.
