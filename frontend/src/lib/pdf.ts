@@ -132,7 +132,7 @@ function dibujarEncabezadoBitacora(
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
-  doc.text("Bitácora de Transacciones (IG 6.1 · Solo lectura)", margenX, 19.5);
+  doc.text("Bitácora de Transacciones (Solo lectura)", margenX, 19.5);
 
   doc.setFontSize(8.5);
   doc.setTextColor(99, 99, 107);
@@ -807,7 +807,7 @@ function dibujarEncabezadoEstadoCuenta(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(24, 24, 27);
-  doc.text("Estado de cuenta (IG 6.4 · Solo lectura)", 215.9 - margenX, 14.5, { align: "right" });
+  doc.text("Estado de cuenta (Solo lectura)", 215.9 - margenX, 14.5, { align: "right" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);

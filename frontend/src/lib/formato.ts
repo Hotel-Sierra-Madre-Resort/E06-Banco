@@ -7,8 +7,6 @@ import type {
   TipoOperacion,
 } from "@/api/transacciones";
 
-export const UMBRAL_SALDO_BAJO = 1000;
-
 export const NOMBRES_SISTEMAS: Record<SistemaSolicitante, string> = {
   RES: "Gestión de Reservas",
   VST: "Venta de Servicios Turísticos",

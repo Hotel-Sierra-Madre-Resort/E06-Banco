@@ -61,7 +61,7 @@ describe("CuentasVista (IG 6.3)", () => {
     }
   });
 
-  it("carga /api/salud y /api/cuentas, muestra badges de Saldo bajo (<$1,000), INACTIVA y Común", async () => {
+  it("carga /api/salud y /api/cuentas, muestra INACTIVA sin columna de sistema ni aviso de saldo bajo", async () => {
     const cuentas = [
       crearCuentaEjemplo({
         numero_cuenta: "3514126810",
@@ -97,10 +97,10 @@ describe("CuentasVista (IG 6.3)", () => {
     expect(wrapper.get('[data-testid="estado-salud"]').attributes("role")).toBe("status");
     expect(wrapper.get('[data-testid="estado-salud"]').text()).toContain("En línea");
     expect(wrapper.text()).toContain("3 cuentas");
-    expect(wrapper.text()).toContain("Común");
-
-    expect(wrapper.find('[data-testid="saldo-bajo-4185092736"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="saldo-bajo-6620318475"]').exists()).toBe(false);
+    const encabezados = wrapper.findAll("thead th").map((celda) => celda.text());
+    expect(encabezados).toEqual(["Número", "Titular", "Tipo", "Estatus", "Saldo", "Último movimiento"]);
+    expect(wrapper.text()).not.toContain("Común");
+    expect(wrapper.text()).not.toContain("Saldo bajo");
     expect(wrapper.get('[data-testid="estatus-3514126810"]').text()).toBe("INACTIVA");
   });
 

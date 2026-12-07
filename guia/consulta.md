@@ -4,10 +4,10 @@ Además de procesar operaciones en `POST /api/transacciones`, el Banco ofrece cu
 
 | Vista | Ruta | Para qué sirve |
 |---|---|---|
-| Bitácora de transacciones (IG 6.1) | [`/`](https://banco-smr.kodicx.dev/) | Buscar cualquier transacción y abrir su comprobante. |
-| Panel de integración (IG 6.2) | [`/panel`](https://banco-smr.kodicx.dev/panel) | Ver cuántas operaciones manda cada sistema y por qué se rechazan. |
-| Cuentas y saldos (IG 6.3) | [`/cuentas`](https://banco-smr.kodicx.dev/cuentas) | Ver el saldo en vivo de las cuentas de prueba. |
-| Estado de cuenta (IG 6.4) | `/cuentas/{numero_cuenta}` | Ver los movimientos de una cuenta en un periodo. |
+| Bitácora de transacciones | [`/`](https://banco-smr.kodicx.dev/) | Buscar cualquier transacción y abrir su comprobante. |
+| Panel de integración | [`/panel`](https://banco-smr.kodicx.dev/panel) | Ver cuántas operaciones manda cada sistema y por qué se rechazan. |
+| Cuentas y saldos | [`/cuentas`](https://banco-smr.kodicx.dev/cuentas) | Ver el saldo en vivo de las cuentas de prueba. |
+| Estado de cuenta | `/cuentas/{numero_cuenta}` | Ver los movimientos de una cuenta en un periodo. |
 
 Ninguna pide inicio de sesión por ahora.
 
@@ -32,7 +32,7 @@ Resume la actividad del Banco en un periodo (`Hoy`, `7 días`, `30 días` o `Tod
 
 ## Cuentas y saldos (`/cuentas`)
 
-Lista las cuentas de prueba con su **saldo actual**. Se puede buscar por número o titular y filtrar por sistema, tipo de cliente y estatus (por ejemplo, [`/cuentas?sistema=RES`](https://banco-smr.kodicx.dev/cuentas?sistema=RES)). Las cuentas con menos de $1,000.00 se marcan con `Saldo bajo`. El listado visible se puede copiar o descargar en CSV. Al hacer clic en una fila se abre su estado de cuenta.
+Lista las cuentas de prueba con su **saldo actual**. Se puede buscar por número o titular y filtrar por sistema, tipo de cliente y estatus (por ejemplo, [`/cuentas?sistema=RES`](https://banco-smr.kodicx.dev/cuentas?sistema=RES)). El listado visible se puede copiar o descargar en CSV. Al hacer clic en una fila se abre su estado de cuenta.
 
 ## Estado de cuenta (`/cuentas/{numero_cuenta}`)
 
