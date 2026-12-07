@@ -60,14 +60,18 @@ const saldoEsperado = computed(() => {
   return resultanteCentavos / 100;
 });
 
+const motivoRechazoPrevisto = computed<"R01" | "R03" | null>(() => {
+  if (!cuentaSeleccionada.value) return null;
+  if (cuentaSeleccionada.value.estatus === "INACTIVA") return "R01";
+  if (tipo.value === "RETIRO" && saldoEsperado.value !== null && saldoEsperado.value < 0) {
+    return "R03";
+  }
+  return null;
+});
+
 const textoSaldoEsperado = computed(() => {
-  if (!cuentaSeleccionada.value || saldoEsperado.value === null) return "—";
-  if (cuentaSeleccionada.value.estatus === "INACTIVA") {
-    return "Sin cambios (cuenta inactiva)";
-  }
-  if (tipo.value === "RETIRO" && saldoEsperado.value < 0) {
-    return "Sin cambios (fondos insuficientes)";
-  }
+  if (motivoRechazoPrevisto.value === "R01") return "Sin cambios (cuenta inactiva)";
+  if (motivoRechazoPrevisto.value === "R03") return "Sin cambios (fondos insuficientes)";
   return formatearImporte(saldoEsperado.value);
 });
 
@@ -77,15 +81,10 @@ const errorImporte = computed(() => {
 });
 
 const advertenciaOperacion = computed(() => {
-  if (!cuentaSeleccionada.value) return null;
-  if (cuentaSeleccionada.value.estatus === "INACTIVA") {
+  if (motivoRechazoPrevisto.value === "R01") {
     return "Esta cuenta está INACTIVA; el ajuste quedará registrado como rechazado (R01).";
   }
-  if (
-    tipo.value === "RETIRO" &&
-    importeNumerico.value !== null &&
-    importeNumerico.value > cuentaSeleccionada.value.saldo
-  ) {
+  if (motivoRechazoPrevisto.value === "R03") {
     return "El retiro supera el saldo actual; quedará registrado como rechazado (R03).";
   }
   return null;
@@ -135,11 +134,9 @@ function iniciarNuevoAjuste(): void {
 
 function manejarCerrarVentanilla(): void {
   cerrarVentanilla();
-  confirmando.value = false;
+  iniciarNuevoAjuste();
   cuentaSeleccionada.value = null;
   tipo.value = "DEPOSITO";
-  importeTexto.value = "";
-  concepto.value = "";
 }
 </script>
 

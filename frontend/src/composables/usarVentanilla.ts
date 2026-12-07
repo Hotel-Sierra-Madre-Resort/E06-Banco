@@ -58,23 +58,17 @@ export function usarVentanilla() {
 
   const autenticado = computed(() => clave.value.trim().length > 0);
 
-  function guardarClave(nuevaClave: string): void {
-    const limpia = nuevaClave.trim();
-    clave.value = limpia;
-    guardarClaveAlmacenada(limpia);
-    error.value = null;
-    errorEstadoHttp.value = null;
-  }
-
-  function cerrarVentanilla(): void {
+  function abortarPeticionActiva(): void {
     if (controladorActivo) {
       controladorActivo.abort();
       controladorActivo = null;
     }
-    enviando.value = false;
-    clave.value = "";
-    guardarClaveAlmacenada("");
-    resultado.value = null;
+  }
+
+  function guardarClave(nuevaClave: string): void {
+    const limpia = nuevaClave.trim();
+    clave.value = limpia;
+    guardarClaveAlmacenada(limpia);
     error.value = null;
     errorEstadoHttp.value = null;
   }
@@ -85,12 +79,18 @@ export function usarVentanilla() {
     errorEstadoHttp.value = null;
   }
 
+  function cerrarVentanilla(): void {
+    abortarPeticionActiva();
+    enviando.value = false;
+    clave.value = "";
+    guardarClaveAlmacenada("");
+    limpiarResultado();
+  }
+
   async function enviarAjuste(solicitud: SolicitudAjuste): Promise<DetalleTransaccion | null> {
     if (enviando.value || !autenticado.value) return null;
 
-    if (controladorActivo) {
-      controladorActivo.abort();
-    }
+    abortarPeticionActiva();
     const controlador = new AbortController();
     controladorActivo = controlador;
 
@@ -128,10 +128,7 @@ export function usarVentanilla() {
   }
 
   onScopeDispose(() => {
-    if (controladorActivo) {
-      controladorActivo.abort();
-      controladorActivo = null;
-    }
+    abortarPeticionActiva();
   });
 
   return {

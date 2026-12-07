@@ -68,6 +68,12 @@ async function ejecutarBusqueda(texto: string): Promise<void> {
   }
 }
 
+function limpiarResultados(): void {
+  resultados.value = [];
+  yaBusco.value = false;
+  errorBusqueda.value = null;
+}
+
 function manejarInput(evento: Event): void {
   const valor = (evento.target as HTMLInputElement).value;
   busqueda.value = valor;
@@ -75,9 +81,7 @@ function manejarInput(evento: Event): void {
 
   const limpia = valor.trim();
   if (!limpia) {
-    resultados.value = [];
-    yaBusco.value = false;
-    errorBusqueda.value = null;
+    limpiarResultados();
     return;
   }
 
@@ -90,9 +94,7 @@ function manejarInput(evento: Event): void {
 function seleccionar(cuenta: ResumenCuenta): void {
   emit("seleccionar", cuenta);
   busqueda.value = "";
-  resultados.value = [];
-  yaBusco.value = false;
-  errorBusqueda.value = null;
+  limpiarResultados();
 }
 
 function limpiarSeleccion(): void {
