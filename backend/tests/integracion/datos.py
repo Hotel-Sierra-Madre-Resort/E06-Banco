@@ -7,6 +7,8 @@ URL = "/api/transacciones"
 MARIANA = "3514126802"
 LUIS = "7448067658"
 HOTEL = "8103021410"
+URL_AJUSTES = "/api/ajustes"
+CLAVE_VENTANILLA = "clave-de-la-ventanilla-para-pruebas"
 
 
 def solicitud(**cambios: object) -> dict[str, object]:
@@ -25,6 +27,14 @@ def solicitud(**cambios: object) -> dict[str, object]:
 
 async def enviar(cliente, datos: dict[str, object]):
     return await cliente.post(URL, content=simplejson.dumps(datos, use_decimal=True))
+
+
+async def ajustar_como_banco(cliente, numero: str, tipo: str, importe: str):
+    return await cliente.post(
+        URL_AJUSTES,
+        json={"numero_cuenta": numero, "tipo": tipo, "importe": importe, "concepto": "Ajuste"},
+        headers={"Authorization": f"Bearer {CLAVE_VENTANILLA}"},
+    )
 
 
 async def saldo(motor, numero: str) -> Decimal:

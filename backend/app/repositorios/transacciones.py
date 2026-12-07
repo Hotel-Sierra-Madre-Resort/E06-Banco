@@ -10,7 +10,7 @@ from app.dominio import (
     PATRON_FOLIO_OPERACION,
     CodigoRechazo,
     Estatus,
-    SistemaSolicitante,
+    OrigenTransaccion,
     TipoMovimiento,
     TipoOperacion,
     formatear_folio_operacion,
@@ -31,7 +31,7 @@ class FiltrosTransacciones:
     q: str | None = None
     estatus: Estatus | None = None
     tipo_operacion: TipoOperacion | None = None
-    sistema_solicitante: SistemaSolicitante | None = None
+    sistema_solicitante: OrigenTransaccion | None = None
     codigo_rechazo: CodigoRechazo | None = None
     desde: date | None = None
     hasta: date | None = None

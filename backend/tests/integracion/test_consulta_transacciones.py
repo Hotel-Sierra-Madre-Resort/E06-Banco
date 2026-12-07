@@ -6,7 +6,7 @@ import simplejson
 from sqlalchemy import insert
 
 from app.modelos import Base
-from tests.integracion.datos import HOTEL, MARIANA, URL, enviar, solicitud
+from tests.integracion.datos import HOTEL, MARIANA, URL, ajustar_como_banco, enviar, solicitud
 
 TABLA_TRANSACCION = Base.metadata.tables["transaccion"]
 TABLA_MOVIMIENTO = Base.metadata.tables["movimiento"]
@@ -532,3 +532,19 @@ async def test_detalle_con_bd_caida_responde_503(cliente_sin_bd):
     assert respuesta.status_code == 503
     assert respuesta.headers["cache-control"] == "no-store"
     assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
+
+
+async def test_filtra_los_ajustes_del_banco(cliente, crear_cuenta):
+    await crear_cuenta(MARIANA, saldo="20000.00")
+    await crear_cuenta(HOTEL, saldo="0.00", titular="Hotel", tipo_cliente="COMERCIAL")
+    await enviar(cliente, solicitud())
+    await ajustar_como_banco(cliente, MARIANA, "DEPOSITO", "500.00")
+
+    respuesta = await cliente.get(URL, params={"sistema_solicitante": "BCO"})
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["total"] == 1
+    ajuste = cuerpo["transacciones"][0]
+    assert ajuste["sistema_solicitante"] == "BCO"
+    assert ajuste["folio_solicitud"].startswith("BCO-")

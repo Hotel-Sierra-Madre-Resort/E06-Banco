@@ -10,7 +10,7 @@ from app.api.cabeceras import SIN_CACHE
 from app.api.dependencias import obtener_procesador
 from app.api.fechas import RangoFechas, validar_rango_fechas
 from app.bd import obtener_sesion
-from app.dominio import CodigoRechazo, Estatus, SistemaSolicitante, TipoOperacion
+from app.dominio import CodigoRechazo, Estatus, OrigenTransaccion, TipoOperacion
 from app.esquemas import (
     CUERPO_SOLTRANSF,
     SERVICIO_NO_DISPONIBLE,
@@ -132,7 +132,7 @@ async def listar_transacciones(
     q: Annotated[str | None, Query(max_length=120, pattern=r"^[^\x00]*$")] = None,
     estatus: Estatus | None = None,
     tipo_operacion: TipoOperacion | None = None,
-    sistema_solicitante: SistemaSolicitante | None = None,
+    sistema_solicitante: OrigenTransaccion | None = None,
     codigo_rechazo: CodigoRechazo | None = None,
     limite: Annotated[int, Query(ge=1, le=500)] = 100,
     desplazamiento: Annotated[int, Query(ge=0, le=1_000_000)] = 0,

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from app.dominio import SistemaSolicitante
 from tests.integracion.contrato import (
     esquema_de_componente,
     esquema_de_respuesta,
@@ -252,3 +253,18 @@ def test_error_exige_error_y_mensaje(documento):
     error.validate({"error": "JSON_INVALIDO", "mensaje": "El cuerpo no es JSON."})
     assert not error.is_valid({"error": "JSON_INVALIDO"})
     assert not error.is_valid({"mensaje": "El cuerpo no es JSON."})
+
+
+def test_soltransf_solo_admite_los_ocho_sistemas_y_las_consultas_tambien_al_banco(documento):
+    ocho = [sistema.value for sistema in SistemaSolicitante]
+    cuerpo = esquema_del_cuerpo(documento)
+    filtro = next(
+        parametro
+        for parametro in operacion(documento, "/api/transacciones", "get")["parameters"]
+        if parametro["name"] == "sistema_solicitante"
+    )
+    enum_del_filtro = documento["components"]["schemas"]["OrigenTransaccion"]["enum"]
+
+    assert cuerpo["properties"]["sistema_solicitante"]["enum"] == ocho
+    assert "OrigenTransaccion" in str(filtro["schema"])
+    assert enum_del_filtro == [*ocho, "BCO"]

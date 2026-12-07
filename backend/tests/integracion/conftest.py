@@ -78,6 +78,7 @@ async def crear_app_de_pruebas(url_bd_pruebas: str) -> AsyncIterator[Callable[..
 
     def crear(**ajustes: Any) -> FastAPI:
         ajustes.setdefault("url_notificacion_gee", None)
+        ajustes.setdefault("clave_ventanilla", datos.CLAVE_VENTANILLA)
         app = crear_app(Configuracion(_env_file=None, url_bd=url_bd_pruebas, **ajustes))
         atender_con_el_rol_de_la_app(app.state.motor)
         creadas.append(app)

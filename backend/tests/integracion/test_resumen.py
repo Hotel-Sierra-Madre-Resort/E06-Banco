@@ -7,7 +7,7 @@ from sqlalchemy import insert
 
 from app.dominio import CodigoRechazo, SistemaSolicitante, TipoOperacion
 from app.modelos import Base
-from tests.integracion.datos import HOTEL, MARIANA, URL
+from tests.integracion.datos import HOTEL, MARIANA, URL, ajustar_como_banco
 
 TABLA_TRANSACCION = Base.metadata.tables["transaccion"]
 RUTA_RESUMEN = "/api/resumen"
@@ -284,3 +284,46 @@ async def test_resumen_responde_503_si_falla_la_base(cliente_sin_bd):
     assert respuesta.status_code == 503
     assert respuesta.headers["cache-control"] == "no-store"
     assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
+
+
+async def test_la_fila_del_banco_solo_aparece_si_hubo_ajustes(cliente, crear_cuenta):
+    await crear_cuenta(MARIANA, saldo="1000.00")
+    sin_ajustes = (await cliente.get(RUTA_RESUMEN)).json()
+    await ajustar_como_banco(cliente, MARIANA, "DEPOSITO", "250.00")
+    await ajustar_como_banco(cliente, MARIANA, "RETIRO", "5000.00")
+
+    cuerpo = simplejson.loads((await cliente.get(RUTA_RESUMEN)).text, use_decimal=True)
+
+    assert [f["sistema_solicitante"] for f in sin_ajustes["por_sistema"]] == list(
+        SistemaSolicitante
+    )
+    assert [f["sistema_solicitante"] for f in cuerpo["por_sistema"]] == [
+        *SistemaSolicitante,
+        "BCO",
+    ]
+    banco = cuerpo["por_sistema"][-1]
+    assert (banco["total"], banco["aprobadas"], banco["rechazadas"]) == (2, 1, 1)
+    assert banco["importe_aprobado"] == Decimal("250.00")
+    assert banco["codigo_rechazo_frecuente"] == "R03"
+    assert cuerpo["totales"]["total"] == 2
+
+
+async def test_la_fila_del_banco_va_antes_de_la_fila_sin_sistema(motor, cliente, crear_cuenta):
+    await crear_cuenta(MARIANA, saldo="1000.00")
+    await ajustar_como_banco(cliente, MARIANA, "DEPOSITO", "250.00")
+    await sembrar_transacciones(
+        motor,
+        [
+            fila_transaccion(
+                "OP-2026-900001",
+                datetime(2026, 11, 20, 10, 0, 0),
+                sistema=None,
+                estatus="RECHAZADA",
+                codigo_rechazo="R06",
+            )
+        ],
+    )
+
+    cuerpo = (await cliente.get(RUTA_RESUMEN)).json()
+
+    assert [f["sistema_solicitante"] for f in cuerpo["por_sistema"]][-2:] == ["BCO", None]

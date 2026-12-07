@@ -7,19 +7,19 @@ import pytest
 from app.configuracion import Configuracion
 from app.main import crear_app
 from tests.integracion.contrato import cliente_que_valida_el_contrato
-from tests.integracion.datos import contar, movimientos, saldo, transaccion_guardada
+from tests.integracion.datos import CLAVE_VENTANILLA as CLAVE
+from tests.integracion.datos import (
+    URL_AJUSTES,
+    contar,
+    movimientos,
+    saldo,
+    transaccion_guardada,
+)
 from tests.integracion.fallas import FALLAS, inyectar_falla_al_abonar
 
-URL_AJUSTES = "/api/ajustes"
-CLAVE = "clave-de-la-ventanilla-para-pruebas"
 AUTORIZACION = {"Authorization": f"Bearer {CLAVE}"}
 CUENTA = "7044102836"
 TITULAR = "Regina Castañeda Olvera"
-
-
-@pytest.fixture
-def app(crear_app_de_pruebas):
-    return crear_app_de_pruebas(clave_ventanilla=CLAVE)
 
 
 def ajuste(**cambios: object) -> dict[str, object]:
@@ -230,7 +230,8 @@ async def test_clave_erronea_responde_401_sin_registrar(cliente, motor, crear_cu
 
 async def test_sin_clave_configurada_responde_503(crear_app_de_pruebas, motor, crear_cuenta):
     await crear_cuenta(CUENTA, titular=TITULAR)
-    async with cliente_que_valida_el_contrato(crear_app_de_pruebas()) as cliente:
+    app = crear_app_de_pruebas(clave_ventanilla=None)
+    async with cliente_que_valida_el_contrato(app) as cliente:
         respuesta = await enviar_ajuste(cliente, ajuste())
 
     assert respuesta.status_code == 503
@@ -266,7 +267,7 @@ async def test_el_ajuste_no_notifica_a_gee(crear_app_de_pruebas, crear_cuenta):
         async def cerrar(self) -> None:
             pass
 
-    app = crear_app_de_pruebas(clave_ventanilla=CLAVE)
+    app = crear_app_de_pruebas()
     espia = NotificadorEspia()
     app.state.notificador_gee = espia
     await crear_cuenta(CUENTA, titular=TITULAR)

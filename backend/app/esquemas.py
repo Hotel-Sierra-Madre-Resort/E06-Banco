@@ -281,7 +281,7 @@ class TotalesResumen(BaseModel):
 class ResumenPorSistema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     total: int
     aprobadas: int
     rechazadas: int
@@ -371,7 +371,7 @@ class MovimientoCuenta(BaseModel):
     importe: ImporteJSON
     saldo_resultante: ImporteJSON
     contraparte: NumeroCuenta | None
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     concepto: str | None
 
 

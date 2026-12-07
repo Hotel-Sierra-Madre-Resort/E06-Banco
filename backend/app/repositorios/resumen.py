@@ -11,6 +11,7 @@ from app.dominio import (
     DOS_DECIMALES,
     CodigoRechazo,
     Estatus,
+    OrigenTransaccion,
     SistemaSolicitante,
     TipoOperacion,
 )
@@ -39,7 +40,7 @@ class TotalesResumenDatos:
 
 @dataclass(frozen=True)
 class ResumenPorSistemaDatos:
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     total: int
     aprobadas: int
     rechazadas: int
@@ -102,9 +103,9 @@ def _armar_por_sistema(
     mapa_sistema: dict[str | None, Any],
     frecuente_por_sistema: dict[str | None, str],
 ) -> list[ResumenPorSistemaDatos]:
-    claves: list[SistemaSolicitante | None] = list(SistemaSolicitante)
-    if None in mapa_sistema:
-        claves.append(None)
+    # Los 8 sistemas siempre; el Banco y la fila sin sistema, solo si tienen transacciones.
+    claves: list[OrigenTransaccion | None] = [OrigenTransaccion(s) for s in SistemaSolicitante]
+    claves += [clave for clave in (OrigenTransaccion.BCO, None) if clave in mapa_sistema]
 
     resultado: list[ResumenPorSistemaDatos] = []
     for clave in claves:

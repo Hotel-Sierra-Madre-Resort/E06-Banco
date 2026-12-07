@@ -13,6 +13,7 @@ from app.dominio import (
     CuentaConsultada,
     Estatus,
     EstatusCuenta,
+    OrigenTransaccion,
     SistemaSolicitante,
     TipoCliente,
     TipoMovimiento,
@@ -73,7 +74,7 @@ class MovimientoCuentaDatos:
     importe: Decimal
     saldo_resultante: Decimal
     contraparte: str | None
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     concepto: str | None
 
 
@@ -454,7 +455,7 @@ class RepositorioCuentas:
                         numero_cuenta, tipo_op, fila.cuenta_origen, fila.cuenta_destino
                     ),
                     sistema_solicitante=(
-                        SistemaSolicitante(fila.sistema_solicitante)
+                        OrigenTransaccion(fila.sistema_solicitante)
                         if fila.sistema_solicitante is not None
                         else None
                     ),
