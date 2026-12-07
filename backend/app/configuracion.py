@@ -18,10 +18,11 @@ class Configuracion(BaseSettings):
     timeout_consulta_ms: PositiveInt = 10000
     url_notificacion_gee: HttpUrl | None = None
     timeout_notificacion_gee_s: Annotated[float, Field(gt=0, le=60.0, allow_inf_nan=False)] = 10.0
+    clave_ventanilla: SecretStr | None = None
 
-    @field_validator("url_notificacion_gee", mode="before")
+    @field_validator("url_notificacion_gee", "clave_ventanilla", mode="before")
     @classmethod
-    def normalizar_url_vacia(cls, valor: object) -> object:
+    def normalizar_vacia(cls, valor: object) -> object:
         if isinstance(valor, str) and not valor.strip():
             return None
         return valor
@@ -44,6 +45,13 @@ class Configuracion(BaseSettings):
             return valor
         if not ip.is_global:
             raise ValueError("URL_NOTIFICACION_GEE no puede apuntar a una IP no pública")
+        return valor
+
+    @field_validator("clave_ventanilla")
+    @classmethod
+    def exigir_clave_larga(cls, valor: SecretStr | None) -> SecretStr | None:
+        if valor is not None and len(valor.get_secret_value()) < 32:
+            raise ValueError("CLAVE_VENTANILLA debe tener al menos 32 caracteres")
         return valor
 
     @field_validator("url_bd", "url_bd_propietario")
