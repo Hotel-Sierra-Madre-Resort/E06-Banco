@@ -202,4 +202,30 @@ describe("CuentasVista (IG 6.3)", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("6620318475");
   });
+
+  it("cancela el debounce de búsqueda al pulsar Actualizar para no duplicar peticiones", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url) === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      return respuestaJson(crearListadoEjemplo([crearCuentaEjemplo()]));
+    });
+
+    const { wrapper } = await montarCuentas("/cuentas");
+    const llamadasIniciales = fetchMock.mock.calls.filter(([u]) =>
+      String(u).startsWith("/api/cuentas"),
+    ).length;
+
+    vi.useFakeTimers();
+    await wrapper.get('input[data-testid="filtro-q-cuentas"]').setValue("6620");
+    await wrapper.get('button[data-testid="actualizar-cuentas"]').trigger("click");
+    await flushPromises();
+    vi.advanceTimersByTime(400);
+    await flushPromises();
+    vi.useRealTimers();
+
+    const llamadasCuentas = fetchMock.mock.calls.filter(([u]) =>
+      String(u).startsWith("/api/cuentas"),
+    );
+    expect(llamadasCuentas).toHaveLength(llamadasIniciales + 1);
+    expect(String(llamadasCuentas.at(-1)?.[0])).toContain("q=6620");
+  });
 });

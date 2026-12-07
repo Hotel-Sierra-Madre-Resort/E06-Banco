@@ -35,9 +35,20 @@ export function completarSerieDiaria(
 export function construirSerieSaldo(
   saldoInicial: number,
   movimientosDescendentes: readonly MovimientoCuenta[],
+  hayAnteriores = false,
 ): PuntoSaldo[] {
-  const puntos: PuntoSaldo[] = [{ etiqueta: "Inicio", saldo: saldoInicial, fecha: null }];
   const cronologicos = [...movimientosDescendentes].reverse();
+  const puntos: PuntoSaldo[] = [];
+
+  if (hayAnteriores && cronologicos.length > 0) {
+    const primero = cronologicos[0];
+    const delta = primero.tipo_movimiento === "DEPOSITO" ? -primero.importe : primero.importe;
+    const saldoPrevio = Math.round((primero.saldo_resultante + delta) * 100) / 100;
+    puntos.push({ etiqueta: "Saldo previo", saldo: saldoPrevio, fecha: null });
+  } else {
+    puntos.push({ etiqueta: "Inicio", saldo: saldoInicial, fecha: null });
+  }
+
   for (const mov of cronologicos) {
     puntos.push({
       etiqueta: mov.folio_operacion,

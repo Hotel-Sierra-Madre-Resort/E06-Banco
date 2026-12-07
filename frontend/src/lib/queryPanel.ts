@@ -1,15 +1,10 @@
 import type { LocationQuery } from "vue-router";
 
-import { fechaIsoValida, serializarQueryCanonica } from "@/lib/queryBitacora";
+import { fechaIsoValida, primerValor, serializarQueryCanonica } from "@/lib/queryBitacora";
 
 export interface EstadoPanelUrl {
   desde: string;
   hasta: string;
-}
-
-function primerValor(valor: LocationQuery[string]): string {
-  if (Array.isArray(valor)) return typeof valor[0] === "string" ? valor[0] : "";
-  return typeof valor === "string" ? valor : "";
 }
 
 export function leerRangoPanelDesdeQuery(query: LocationQuery): EstadoPanelUrl {

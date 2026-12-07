@@ -3,7 +3,9 @@ import type { LocationQuery } from "vue-router";
 import {
   MAX_DESPLAZAMIENTO,
   TAMANOS_PAGINA,
+  enteroEstricto,
   fechaIsoValida,
+  primerValor,
   serializarQueryCanonica,
   type TamanoPagina,
 } from "@/lib/queryBitacora";
@@ -19,11 +21,6 @@ export interface EstadoCuentaDetalleUrl {
   limite: TamanoPagina;
   desplazamiento: number;
   folio: string | null;
-}
-
-function primerValor(valor: LocationQuery[string]): string {
-  if (Array.isArray(valor)) return typeof valor[0] === "string" ? valor[0] : "";
-  return typeof valor === "string" ? valor : "";
 }
 
 export function leerEstadoCuentaDesdeQuery(query: LocationQuery): EstadoCuentaDetalleUrl {
@@ -43,13 +40,14 @@ export function leerEstadoCuentaDesdeQuery(query: LocationQuery): EstadoCuentaDe
     hasta = porDefecto.hasta;
   }
 
-  const limiteRaw = Number.parseInt(primerValor(query.limite), 10);
-  const limite = (TAMANOS_PAGINA as readonly number[]).includes(limiteRaw)
-    ? (limiteRaw as TamanoPagina)
-    : LIMITE_MOVIMIENTOS_DEFECTO;
+  const limiteNumero = enteroEstricto(primerValor(query.limite));
+  const limite =
+    limiteNumero !== null && (TAMANOS_PAGINA as readonly number[]).includes(limiteNumero)
+      ? (limiteNumero as TamanoPagina)
+      : LIMITE_MOVIMIENTOS_DEFECTO;
 
-  const paginaRaw = Number.parseInt(primerValor(query.pagina), 10);
-  const pagina = Number.isSafeInteger(paginaRaw) && paginaRaw >= 1 ? paginaRaw : 1;
+  const paginaNumero = enteroEstricto(primerValor(query.pagina));
+  const pagina = paginaNumero !== null && paginaNumero >= 1 ? paginaNumero : 1;
   const desplazamientoCandidato = (pagina - 1) * limite;
   const desplazamiento =
     desplazamientoCandidato <= MAX_DESPLAZAMIENTO ? desplazamientoCandidato : 0;

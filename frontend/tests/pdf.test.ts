@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DetalleCuenta, MovimientoCuenta, PeriodoEstadoCuenta } from "@/api/cuentas";
 import type { DetalleTransaccion, ResumenTransaccion } from "@/api/transacciones";
 import {
+  ANCHO_TABLA_ESTADO_CUENTA,
+  COLUMNAS_ESTADO_CUENTA,
   construirPdfBitacora,
   construirPdfEstadoCuenta,
   construirPdfFR0603,
@@ -227,6 +229,10 @@ describe("exportación PDF de la bitácora", () => {
   });
 
   it("genera PDF vectorial de estado de cuenta con totales del periodo, movimientos y paginación", () => {
+    const sumaAnchos = COLUMNAS_ESTADO_CUENTA.reduce((acc, col) => acc + col.ancho, 0);
+    expect(sumaAnchos).toBeLessThanOrEqual(ANCHO_TABLA_ESTADO_CUENTA);
+    expect(sumaAnchos).toBeCloseTo(ANCHO_TABLA_ESTADO_CUENTA, 5);
+
     const guardarSpy = vi.spyOn(descargadorPdf, "guardar").mockImplementation(() => {});
     const cuenta: DetalleCuenta = {
       numero_cuenta: "6620318475",
@@ -247,7 +253,7 @@ describe("exportación PDF de la bitácora", () => {
       cargos: 14380.5,
       saldo_final: 36869.5,
     };
-    const movimientos: MovimientoCuenta[] = Array.from({ length: 40 }, (_, i) => ({
+    const movimientos: MovimientoCuenta[] = Array.from({ length: 45 }, (_, i) => ({
       folio_operacion: `OP-2026-${String(100 + i).padStart(6, "0")}`,
       fecha_hora: "2026-12-03T16:49:36-07:00",
       tipo_movimiento: i % 2 === 0 ? "RETIRO" : "DEPOSITO",
@@ -271,6 +277,8 @@ describe("exportación PDF de la bitácora", () => {
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(2);
     expect(texto).toContain("SIERRA MADRE");
     expect(texto).toContain("6620318475");
+    expect(texto).toContain("OP-2026-000100");
+    expect(texto).toContain("OP-2026-000144");
     expect(texto).toContain("$50,000.00");
     expect(texto).toContain("$1,250.00");
     expect(texto).toContain("$14,380.50");

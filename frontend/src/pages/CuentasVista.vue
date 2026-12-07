@@ -7,17 +7,11 @@ import FiltrosCuentas from "@/components/cuentas/FiltrosCuentas.vue";
 import TablaCuentas from "@/components/cuentas/TablaCuentas.vue";
 import { usarCuentas } from "@/composables/usarCuentas";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { usarSalud, type EstadoSaludServicio } from "@/composables/usarSalud";
+import { ESTADOS_SALUD, usarSalud } from "@/composables/usarSalud";
 import { descargarCsvCuentas, generarCsvCuentas } from "@/lib/csv";
 import { formatearHoraActualizacion } from "@/lib/formato";
 
 const router = useRouter();
-
-const ESTADOS_SALUD: Record<EstadoSaludServicio, { etiqueta: string; clasePunto: string }> = {
-  en_linea: { etiqueta: "En línea", clasePunto: "bg-success" },
-  degradado: { etiqueta: "Sin conexión", clasePunto: "bg-destructive" },
-  verificando: { etiqueta: "Verificando…", clasePunto: "bg-muted-foreground animate-pulse" },
-};
 
 const { estadoSalud, verificarSalud } = usarSalud();
 const {

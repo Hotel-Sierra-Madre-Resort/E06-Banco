@@ -88,8 +88,8 @@ export function usarResumen() {
 
   function actualizarHasta(valor: string): void {
     const limpio = fechaIsoValida(valor);
-    if (rango.desde && limpio && limpio < rango.desde) return;
-    aplicarRango(rango.desde, limpio);
+    const desde = limpio && rango.desde && limpio < rango.desde ? "" : rango.desde;
+    aplicarRango(desde, limpio);
   }
 
   watch(

@@ -47,16 +47,16 @@ export function crearFiltrosVacios(): EstadoFiltrosBitacora {
   };
 }
 
-function primerValor(valor: LocationQuery[string]): string {
+export function primerValor(valor: LocationQuery[string]): string {
   if (Array.isArray(valor)) return typeof valor[0] === "string" ? valor[0] : "";
   return typeof valor === "string" ? valor : "";
 }
 
-function enOpciones<T extends string>(valor: string, opciones: readonly T[]): T | "" {
+export function enOpciones<T extends string>(valor: string, opciones: readonly T[]): T | "" {
   return (opciones as readonly string[]).includes(valor) ? (valor as T) : "";
 }
 
-function enteroEstricto(valor: string): number | null {
+export function enteroEstricto(valor: string): number | null {
   if (!ENTERO_POSITIVO_RE.test(valor)) return null;
   const numero = Number.parseInt(valor, 10);
   return Number.isSafeInteger(numero) ? numero : null;

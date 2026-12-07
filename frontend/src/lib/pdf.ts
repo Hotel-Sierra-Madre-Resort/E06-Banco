@@ -727,53 +727,55 @@ interface ColumnaEstadoCuentaPdf {
   obtenerValor: (item: MovimientoCuenta) => string;
 }
 
-const COLUMNAS_ESTADO_CUENTA: readonly ColumnaEstadoCuentaPdf[] = [
+export const ANCHO_TABLA_ESTADO_CUENTA = 191.9;
+
+export const COLUMNAS_ESTADO_CUENTA: readonly ColumnaEstadoCuentaPdf[] = [
   {
     titulo: "Fecha",
-    ancho: 30,
+    ancho: 27,
     obtenerValor: (item) => formatearFechaHoraTabla(item.fecha_hora),
   },
   {
     titulo: "Folio",
-    ancho: 27,
+    ancho: 25,
     obtenerValor: (item) => item.folio_operacion,
   },
   {
     titulo: "Operación",
-    ancho: 22,
+    ancho: 20,
     obtenerValor: (item) => etiquetaTipoOperacion(item.tipo_operacion),
   },
   {
     titulo: "Concepto",
-    ancho: 35,
+    ancho: 30.9,
     obtenerValor: (item) => item.concepto ?? "—",
   },
   {
     titulo: "Contraparte",
-    ancho: 21,
+    ancho: 20,
     obtenerValor: (item) => item.contraparte ?? "—",
   },
   {
     titulo: "Sist.",
-    ancho: 12,
+    ancho: 11,
     obtenerValor: (item) => item.sistema_solicitante ?? "—",
   },
   {
     titulo: "Cargo",
-    ancho: 21,
+    ancho: 19,
     alineacion: "right",
     obtenerValor: (item) => (item.tipo_movimiento === "RETIRO" ? formatearImporte(item.importe) : ""),
   },
   {
     titulo: "Abono",
-    ancho: 21,
+    ancho: 19,
     alineacion: "right",
     obtenerValor: (item) =>
       item.tipo_movimiento === "DEPOSITO" ? formatearImporte(item.importe) : "",
   },
   {
     titulo: "Saldo",
-    ancho: 22,
+    ancho: 20,
     alineacion: "right",
     obtenerValor: (item) => formatearImporte(item.saldo_resultante),
   },
@@ -858,9 +860,39 @@ function dibujarEncabezadoEstadoCuenta(
   return y + 17;
 }
 
+function dibujarEncabezadoContinuacionEstadoCuenta(
+  doc: jsPDF,
+  cuenta: DetalleCuenta,
+  periodo: PeriodoEstadoCuenta,
+): number {
+  const margenX = 12;
+
+  doc.setFillColor(255, 255, 255);
+  doc.rect(0, 0, 215.9, 279.4, "F");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(24, 24, 27);
+  doc.text(
+    `Estado de cuenta · ${cuenta.numero_cuenta} · ${ajustarTextoUnaLinea(doc, cuenta.titular, 90)}`,
+    margenX,
+    14,
+  );
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(99, 99, 107);
+  doc.text(describirRangoPeriodo(periodo), 215.9 - margenX, 14, { align: "right" });
+
+  doc.setDrawColor(212, 212, 216);
+  doc.line(margenX, 18, margenX + ANCHO_TABLA_ESTADO_CUENTA, 18);
+
+  return 22;
+}
+
 function dibujarCabeceraMovimientosPdf(doc: jsPDF, y: number): number {
   const margenX = 12;
-  const anchoTotal = 191.9;
+  const anchoTotal = ANCHO_TABLA_ESTADO_CUENTA;
   const alto = 7;
 
   doc.setFillColor(244, 244, 245);
@@ -893,7 +925,7 @@ export function construirPdfEstadoCuenta(
 ): jsPDF {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
   const margenX = 12;
-  const anchoTotal = 191.9;
+  const anchoTotal = ANCHO_TABLA_ESTADO_CUENTA;
   const limiteInferiorY = 260;
   const altoFila = 6.2;
 
@@ -909,7 +941,7 @@ export function construirPdfEstadoCuenta(
     for (let idx = 0; idx < movimientos.length; idx += 1) {
       if (y + altoFila > limiteInferiorY) {
         doc.addPage("letter", "portrait");
-        y = dibujarEncabezadoEstadoCuenta(doc, cuenta, periodo, fechaGeneracion);
+        y = dibujarEncabezadoContinuacionEstadoCuenta(doc, cuenta, periodo);
         y = dibujarCabeceraMovimientosPdf(doc, y);
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7);

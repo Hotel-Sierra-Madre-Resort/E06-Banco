@@ -34,7 +34,7 @@ const emit = defineEmits<{
     <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-3.5 pb-2">
       <h2 class="text-sm font-semibold text-foreground">Movimientos</h2>
       <span class="text-xs text-muted-foreground">
-        Clic en el folio → comprobante FR06-04 (modal existente)
+        Clic en el folio → comprobante FR06-04
       </span>
     </div>
 

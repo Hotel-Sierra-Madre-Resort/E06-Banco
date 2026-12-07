@@ -6,16 +6,10 @@ import FiltrosBitacora from "@/components/bitacora/FiltrosBitacora.vue";
 import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
 import TablaTransacciones from "@/components/bitacora/TablaTransacciones.vue";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { usarSalud, type EstadoSaludServicio } from "@/composables/usarSalud";
+import { ESTADOS_SALUD, usarSalud } from "@/composables/usarSalud";
 import { INTERVALO_AUTO_REFRESCO_MS, usarTransacciones } from "@/composables/usarTransacciones";
 import { descargarCsvTransacciones, generarCsvTransacciones } from "@/lib/csv";
 import { formatearHoraActualizacion } from "@/lib/formato";
-
-const ESTADOS_SALUD: Record<EstadoSaludServicio, { etiqueta: string; clasePunto: string }> = {
-  en_linea: { etiqueta: "En línea", clasePunto: "bg-success" },
-  degradado: { etiqueta: "Sin conexión", clasePunto: "bg-destructive" },
-  verificando: { etiqueta: "Verificando…", clasePunto: "bg-muted-foreground animate-pulse" },
-};
 
 const { estadoSalud, verificarSalud } = usarSalud();
 

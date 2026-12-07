@@ -1,32 +1,24 @@
 <script setup lang="ts">
-import { AlertCircle, Lightbulb, Lock, RefreshCw } from "lucide-vue-next";
+import { AlertCircle, Lock, RefreshCw } from "lucide-vue-next";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
 import type { ResumenPorSistema } from "@/api/resumen";
 import type { CodigoRechazo } from "@/api/transacciones";
 import GraficaActividadDiaria from "@/components/panel/GraficaActividadDiaria.vue";
+import ListaRechazosCodigo from "@/components/panel/ListaRechazosCodigo.vue";
+import TablaIntegracionSistemas from "@/components/panel/TablaIntegracionSistemas.vue";
 import { usarResumen } from "@/composables/usarResumen";
-import { usarSalud, type EstadoSaludServicio } from "@/composables/usarSalud";
+import { ESTADOS_SALUD, usarSalud } from "@/composables/usarSalud";
 import {
-  NOMBRES_SISTEMAS,
   etiquetaTipoOperacion,
-  formatearFechaHoraTabla,
-  formatearFechaRelativa,
   formatearHoraActualizacion,
   formatearImporte,
   formatearPorcentaje,
 } from "@/lib/formato";
-import { pistaRechazo } from "@/lib/rechazos";
 import { calcularRangoDias, completarSerieDiaria } from "@/lib/series";
 
 const router = useRouter();
-
-const ESTADOS_SALUD: Record<EstadoSaludServicio, { etiqueta: string; clasePunto: string }> = {
-  en_linea: { etiqueta: "En línea", clasePunto: "bg-success" },
-  degradado: { etiqueta: "Sin conexión", clasePunto: "bg-destructive" },
-  verificando: { etiqueta: "Verificando…", clasePunto: "bg-muted-foreground animate-pulse" },
-};
 
 const { estadoSalud, verificarSalud } = usarSalud();
 const {
@@ -71,11 +63,6 @@ const serieDiaria = computed(() =>
   completarSerieDiaria(resumen.value?.por_dia ?? [], rango.desde, rango.hasta),
 );
 
-const maximoRechazosCodigo = computed(() => {
-  const lista = resumen.value?.por_codigo ?? [];
-  return Math.max(1, ...lista.map((c) => c.total));
-});
-
 async function manejarActualizar(): Promise<void> {
   await Promise.all([recargar(), verificarSalud()]);
 }
@@ -106,11 +93,6 @@ function abrirBitacoraCodigo(codigo: CodigoRechazo): void {
     path: "/",
     query: queryConRango({ codigo_rechazo: codigo }),
   });
-}
-
-function porcentajeRechazo(fila: ResumenPorSistema): number {
-  if (fila.total <= 0) return 0;
-  return (fila.rechazadas / fila.total) * 100;
 }
 </script>
 
@@ -160,6 +142,7 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
       <button
         type="button"
         data-testid="chip-periodo-hoy"
+        :aria-pressed="chipActivo === 'hoy'"
         :class="[
           'h-8 rounded-full border px-3 text-xs transition-colors',
           chipActivo === 'hoy'
@@ -173,6 +156,7 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
       <button
         type="button"
         data-testid="chip-periodo-7"
+        :aria-pressed="chipActivo === '7'"
         :class="[
           'h-8 rounded-full border px-3 text-xs transition-colors',
           chipActivo === '7'
@@ -186,6 +170,7 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
       <button
         type="button"
         data-testid="chip-periodo-30"
+        :aria-pressed="chipActivo === '30'"
         :class="[
           'h-8 rounded-full border px-3 text-xs transition-colors',
           chipActivo === '30'
@@ -199,6 +184,7 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
       <button
         type="button"
         data-testid="chip-periodo-todo"
+        :aria-pressed="chipActivo === 'todo'"
         :class="[
           'h-8 rounded-full border px-3 text-xs transition-colors',
           chipActivo === 'todo'
@@ -217,6 +203,7 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
           data-testid="input-panel-desde"
           type="date"
           :value="rango.desde"
+          :max="rango.hasta || undefined"
           class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
           @change="(e) => actualizarDesde((e.target as HTMLInputElement).value)"
         />
@@ -226,6 +213,7 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
           data-testid="input-panel-hasta"
           type="date"
           :value="rango.hasta"
+          :min="rango.desde || undefined"
           class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
           @change="(e) => actualizarHasta((e.target as HTMLInputElement).value)"
         />
@@ -346,142 +334,15 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
         </div>
       </div>
 
-      <div class="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-3.5 pb-2">
-          <h2 class="text-sm font-semibold text-foreground">Integración por sistema</h2>
-          <span class="text-xs text-muted-foreground">Clic en un sistema → bitácora filtrada</span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-sm">
-            <thead>
-              <tr class="border-y border-border bg-muted text-xs font-medium text-muted-foreground">
-                <th class="px-3 py-2 text-left">Sistema</th>
-                <th class="px-3 py-2 text-right">Transacciones</th>
-                <th class="px-3 py-2 text-right">Aprobadas</th>
-                <th class="px-3 py-2 text-right">Rechazadas</th>
-                <th class="px-3 py-2 text-left">% rechazo</th>
-                <th class="px-3 py-2 text-left">Código frecuente</th>
-                <th class="px-3 py-2 text-right">Importe aprobado</th>
-                <th class="px-3 py-2 text-left">Última actividad</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="fila in resumen.por_sistema"
-                :key="fila.sistema_solicitante ?? 'SIN_SISTEMA'"
-                :data-testid="`fila-sistema-${fila.sistema_solicitante ?? 'null'}`"
-                class="cursor-pointer border-b border-border transition-colors last:border-b-0 hover:bg-accent"
-                tabindex="0"
-                @click="abrirBitacoraSistema(fila)"
-                @keydown.enter.prevent="abrirBitacoraSistema(fila)"
-              >
-                <td class="px-3 py-2.5">
-                  <div class="font-semibold text-foreground">
-                    {{ fila.sistema_solicitante ?? "Sin sistema" }}
-                  </div>
-                  <div class="text-xs text-muted-foreground">
-                    {{
-                      fila.sistema_solicitante
-                        ? NOMBRES_SISTEMAS[fila.sistema_solicitante]
-                        : "Solicitudes R06 sin sistema válido"
-                    }}
-                  </div>
-                </td>
-                <td class="px-3 py-2.5 text-right cifra-tabular">{{ fila.total }}</td>
-                <td class="px-3 py-2.5 text-right text-success cifra-tabular">
-                  {{ fila.aprobadas }}
-                </td>
-                <td class="px-3 py-2.5 text-right text-destructive cifra-tabular">
-                  {{ fila.rechazadas }}
-                </td>
-                <td class="px-3 py-2.5">
-                  <template v-if="fila.total > 0">
-                    <span
-                      class="mr-2 inline-block h-1.5 w-20 overflow-hidden rounded-full bg-muted align-middle"
-                    >
-                      <span
-                        class="block h-full bg-destructive"
-                        :style="{ width: `${porcentajeRechazo(fila)}%` }"
-                      />
-                    </span>
-                    <span class="cifra-tabular">{{ porcentajeRechazo(fila).toFixed(0) }} %</span>
-                  </template>
-                  <span v-else class="text-xs text-muted-foreground">—</span>
-                </td>
-                <td class="px-3 py-2.5">
-                  <span
-                    v-if="fila.codigo_rechazo_frecuente"
-                    class="inline-block rounded border border-destructive-border bg-destructive-muted px-1.5 py-0.5 font-mono text-xs font-medium text-destructive-muted-foreground"
-                  >
-                    {{ fila.codigo_rechazo_frecuente }}
-                  </span>
-                  <span v-else class="text-xs text-muted-foreground">—</span>
-                </td>
-                <td class="px-3 py-2.5 text-right cifra-tabular">
-                  {{ formatearImporte(fila.importe_aprobado) }}
-                </td>
-                <td
-                  class="px-3 py-2.5 text-xs"
-                  :class="fila.ultima_actividad ? 'text-foreground' : 'text-muted-foreground'"
-                  :title="
-                    fila.ultima_actividad
-                      ? `${formatearFechaHoraTabla(fila.ultima_actividad)} (Hermosillo)`
-                      : undefined
-                  "
-                >
-                  {{
-                    fila.ultima_actividad
-                      ? formatearFechaRelativa(fila.ultima_actividad)
-                      : "Sin actividad"
-                  }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <TablaIntegracionSistemas
+        :sistemas="resumen.por_sistema"
+        @seleccionar="abrirBitacoraSistema"
+      />
 
-      <div class="rounded-lg border border-border bg-card p-4 shadow-sm">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-semibold text-foreground">Rechazos por código</h2>
-          <span class="text-xs text-muted-foreground">
-            Con pista de corrección · clic → bitácora filtrada
-          </span>
-        </div>
-
-        <div class="divide-y divide-border">
-          <button
-            v-for="item in resumen.por_codigo"
-            :key="item.codigo_rechazo"
-            type="button"
-            :data-testid="`fila-codigo-${item.codigo_rechazo}`"
-            class="grid w-full grid-cols-[44px_1fr_44px] items-center gap-3 py-2.5 text-left transition-colors hover:bg-accent/60"
-            @click="abrirBitacoraCodigo(item.codigo_rechazo)"
-          >
-            <span
-              class="inline-block rounded border border-destructive-border bg-destructive-muted px-1.5 py-0.5 text-center font-mono text-xs font-medium text-destructive-muted-foreground"
-            >
-              {{ item.codigo_rechazo }}
-            </span>
-            <div>
-              <div class="text-sm text-foreground">{{ item.motivo }}</div>
-              <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-                <div
-                  class="h-full bg-destructive opacity-75"
-                  :style="{ width: `${(item.total / maximoRechazosCodigo) * 100}%` }"
-                />
-              </div>
-              <div class="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
-                <Lightbulb class="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
-                <span>{{ pistaRechazo(item.codigo_rechazo) }}</span>
-              </div>
-            </div>
-            <span class="text-right font-semibold text-foreground cifra-tabular">
-              {{ item.total }}
-            </span>
-          </button>
-        </div>
-      </div>
+      <ListaRechazosCodigo
+        :codigos="resumen.por_codigo"
+        @seleccionar="abrirBitacoraCodigo"
+      />
     </template>
   </section>
 </template>

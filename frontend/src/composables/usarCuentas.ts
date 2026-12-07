@@ -97,6 +97,14 @@ export function usarCuentas() {
         controlador.signal,
       );
       if (controladorActivo !== controlador) return;
+      if (desplazamientoSolicitado > 0 && resultado.cuentas.length === 0) {
+        desplazamiento.value =
+          resultado.total === 0
+            ? 0
+            : Math.floor((resultado.total - 1) / limiteSolicitado) * limiteSolicitado;
+        sincronizarUrl();
+        return cargar();
+      }
       cuentas.value = resultado.cuentas;
       total.value = resultado.total;
       limiteAplicado.value = limiteSolicitado;
@@ -203,6 +211,12 @@ export function usarCuentas() {
     }
   });
 
+  function recargar(): Promise<void> {
+    cancelarBusquedaPendiente();
+    sincronizarUrl();
+    return cargar();
+  }
+
   return {
     filtros,
     limite,
@@ -225,6 +239,6 @@ export function usarCuentas() {
     limpiarFiltros,
     irPaginaAnterior,
     irPaginaSiguiente,
-    recargar: cargar,
+    recargar,
   };
 }

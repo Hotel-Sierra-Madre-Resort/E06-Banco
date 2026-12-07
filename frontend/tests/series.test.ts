@@ -67,6 +67,18 @@ describe("utilidades de series", () => {
       { etiqueta: "OP-2026-000010", saldo: 4500, fecha: "2026-11-25T10:00:00-07:00" },
       { etiqueta: "OP-2026-000011", saldo: 4750, fecha: "2026-11-26T12:00:00-07:00" },
     ]);
+
+    // En resultados paginados (con movimientos anteriores fuera de la página), parte del saldo previo.
+    expect(construirSerieSaldo(50000, [mov2, mov1], true)).toEqual([
+      { etiqueta: "Saldo previo", saldo: 5000, fecha: null },
+      { etiqueta: "OP-2026-000010", saldo: 4500, fecha: "2026-11-25T10:00:00-07:00" },
+      { etiqueta: "OP-2026-000011", saldo: 4750, fecha: "2026-11-26T12:00:00-07:00" },
+    ]);
+
+    expect(construirSerieSaldo(50000, [mov2], true)).toEqual([
+      { etiqueta: "Saldo previo", saldo: 4500, fecha: null },
+      { etiqueta: "OP-2026-000011", saldo: 4750, fecha: "2026-11-26T12:00:00-07:00" },
+    ]);
   });
 
   it("calcularRangoDias calcula Hoy, 7 días y 30 días en hora de Hermosillo", () => {

@@ -5,6 +5,12 @@ import { ErrorServicio } from "@/api/transacciones";
 
 export type EstadoSaludServicio = "verificando" | "en_linea" | "degradado";
 
+export const ESTADOS_SALUD: Record<EstadoSaludServicio, { etiqueta: string; clasePunto: string }> = {
+  en_linea: { etiqueta: "En línea", clasePunto: "bg-success" },
+  degradado: { etiqueta: "Sin conexión", clasePunto: "bg-destructive" },
+  verificando: { etiqueta: "Verificando…", clasePunto: "bg-muted-foreground animate-pulse" },
+};
+
 export function usarSalud() {
   const estadoSalud = ref<EstadoSaludServicio>("verificando");
   let controladorActivo: AbortController | null = null;

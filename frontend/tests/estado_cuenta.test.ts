@@ -182,8 +182,12 @@ describe("EstadoCuentaVista (IG 6.4)", () => {
 
     const { wrapper, router } = await montarEstado("/cuentas/6620318475");
 
+    expect(wrapper.get('button[data-testid="chip-estado-30"]').attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get('button[data-testid="chip-estado-todo"]').attributes("aria-pressed")).toBe("false");
+
     await wrapper.get('button[data-testid="chip-estado-todo"]').trigger("click");
     await flushPromises();
+    expect(wrapper.get('button[data-testid="chip-estado-todo"]').attributes("aria-pressed")).toBe("true");
     expect(router.currentRoute.value.query).toEqual({ todo: "1" });
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).toBe(
       "/api/cuentas/6620318475/movimientos?limite=25&desplazamiento=0",
@@ -241,5 +245,30 @@ describe("EstadoCuentaVista (IG 6.4)", () => {
     await flushPromises();
     expect(guardarPdf).toHaveBeenCalledTimes(1);
     expect(guardarPdf.mock.calls[0]?.[1]).toMatch(/^estado_cuenta_6620318475_\d{4}-\d{2}-\d{2}\.pdf$/);
+  });
+
+  it("limpia los datos previos al navegar a otra cuenta y no dispara doble carga ni deja datos si da 503", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      if (ruta === "/api/cuentas/6620318475") return respuestaJson(crearDetalleEjemplo());
+      if (ruta.startsWith("/api/cuentas/6620318475/movimientos")) {
+        return respuestaJson(crearEstadoEjemplo());
+      }
+      return respuestaJson({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "BD sin conexión." }, 503);
+    });
+
+    const { wrapper } = await montarEstado("/cuentas/6620318475");
+    expect(wrapper.text()).toContain("Ángel Antonio Apáez Acuña");
+
+    await wrapper.get('a[data-testid="contraparte-2047391856"]').trigger("click");
+    await flushPromises();
+
+    const llamadasSegunda = fetchMock.mock.calls.filter(
+      ([u]) => String(u) === "/api/cuentas/2047391856",
+    );
+    expect(llamadasSegunda).toHaveLength(1);
+    expect(wrapper.text()).toContain("BD sin conexión.");
+    expect(wrapper.text()).not.toContain("Ángel Antonio Apáez Acuña");
   });
 });

@@ -184,8 +184,14 @@ describe("PanelVista (IG 6.2)", () => {
 
     const { wrapper, router } = await montarPanel("/panel");
 
+    expect(wrapper.get('button[data-testid="chip-periodo-todo"]').attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get('button[data-testid="chip-periodo-7"]').attributes("aria-pressed")).toBe("false");
+
     await wrapper.get('button[data-testid="chip-periodo-7"]').trigger("click");
     await flushPromises();
+
+    expect(wrapper.get('button[data-testid="chip-periodo-7"]').attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get('button[data-testid="chip-periodo-todo"]').attributes("aria-pressed")).toBe("false");
 
     expect(router.currentRoute.value.query.desde).toBeTruthy();
     expect(router.currentRoute.value.query.hasta).toBeTruthy();
@@ -194,6 +200,17 @@ describe("PanelVista (IG 6.2)", () => {
 
     const desdeActivo = String(router.currentRoute.value.query.desde);
     const hastaActivo = String(router.currentRoute.value.query.hasta);
+    expect(wrapper.get('input[data-testid="input-panel-desde"]').attributes("max")).toBe(hastaActivo);
+    expect(wrapper.get('input[data-testid="input-panel-hasta"]').attributes("min")).toBe(desdeActivo);
+
+    // Si alguien ingresa manualmente hasta < desde, limpia desde para mantener coherencia.
+    await wrapper.get('input[data-testid="input-panel-hasta"]').setValue("2025-01-01");
+    await wrapper.get('input[data-testid="input-panel-hasta"]').trigger("change");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ hasta: "2025-01-01" });
+
+    await wrapper.get('button[data-testid="chip-periodo-7"]').trigger("click");
+    await flushPromises();
 
     await wrapper.get('[data-testid="fila-sistema-RES"]').trigger("click");
     await flushPromises();

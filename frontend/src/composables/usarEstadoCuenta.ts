@@ -167,7 +167,9 @@ export function usarEstadoCuenta() {
 
   function actualizarHasta(valor: string): void {
     const limpio = fechaIsoValida(valor);
-    if (desde.value && limpio && limpio < desde.value) return;
+    if (desde.value && limpio && limpio < desde.value) {
+      desde.value = "";
+    }
     todo.value = !desde.value && !limpio;
     hasta.value = limpio;
     desplazamiento.value = 0;
@@ -202,23 +204,27 @@ export function usarEstadoCuenta() {
   }
 
   watch(
-    () => route.params.numero,
-    () => {
-      const estado = leerEstadoCuentaDesdeQuery(route.query);
-      desde.value = estado.desde;
-      hasta.value = estado.hasta;
-      todo.value = estado.todo;
-      limite.value = estado.limite;
-      desplazamiento.value = estado.desplazamiento;
-      folioUrl.value = estado.folio;
-      void cargar();
-    },
-  );
-
-  watch(
-    () => route.query,
-    (nuevaQuery) => {
+    () => [route.params.numero, route.query] as const,
+    ([nuevoNumero, nuevaQuery], [anteriorNumero]) => {
       const estado = leerEstadoCuentaDesdeQuery(nuevaQuery);
+      if (nuevoNumero !== anteriorNumero) {
+        cuenta.value = null;
+        periodo.value = null;
+        movimientos.value = [];
+        total.value = 0;
+        error.value = null;
+        noEncontrada.value = false;
+        desde.value = estado.desde;
+        hasta.value = estado.hasta;
+        todo.value = estado.todo;
+        limite.value = estado.limite;
+        limiteAplicado.value = estado.limite;
+        desplazamiento.value = estado.desplazamiento;
+        desplazamientoAplicado.value = estado.desplazamiento;
+        folioUrl.value = estado.folio;
+        void cargar();
+        return;
+      }
       folioUrl.value = estado.folio;
       if (claveConsultaEstadoCuenta(estado) === claveConsultaEstadoCuenta(estadoActual())) return;
       desde.value = estado.desde;
@@ -247,6 +253,7 @@ export function usarEstadoCuenta() {
     hasta,
     todo,
     limite,
+    desplazamientoAplicado,
     folioUrl,
     cuenta,
     periodo,

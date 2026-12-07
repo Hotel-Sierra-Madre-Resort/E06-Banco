@@ -1,29 +1,21 @@
 <script setup lang="ts">
-import { AlertCircle, Check, Copy, Download, FileDown, Lock, RefreshCw } from "lucide-vue-next";
+import { AlertCircle, Download, FileDown, Lock, RefreshCw } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 
 import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
+import FichaCuenta from "@/components/cuentas/FichaCuenta.vue";
 import GraficaEvolucionSaldo from "@/components/cuentas/GraficaEvolucionSaldo.vue";
 import TablaMovimientosCuenta from "@/components/cuentas/TablaMovimientosCuenta.vue";
 import { usarEstadoCuenta } from "@/composables/usarEstadoCuenta";
-import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { usarSalud, type EstadoSaludServicio } from "@/composables/usarSalud";
+import { ESTADOS_SALUD, usarSalud } from "@/composables/usarSalud";
 import { descargarCsvEstadoCuenta } from "@/lib/csv";
 import {
-  NOMBRES_SISTEMAS,
   formatearFechaCalendario,
-  formatearFechaHoraTabla,
   formatearHoraActualizacion,
   formatearImporte,
 } from "@/lib/formato";
 import { calcularRangoDias, construirSerieSaldo } from "@/lib/series";
-
-const ESTADOS_SALUD: Record<EstadoSaludServicio, { etiqueta: string; clasePunto: string }> = {
-  en_linea: { etiqueta: "En línea", clasePunto: "bg-success" },
-  degradado: { etiqueta: "Sin conexión", clasePunto: "bg-destructive" },
-  verificando: { etiqueta: "Verificando…", clasePunto: "bg-muted-foreground animate-pulse" },
-};
 
 const { estadoSalud, verificarSalud } = usarSalud();
 const {
@@ -31,6 +23,7 @@ const {
   hasta,
   todo,
   limite,
+  desplazamientoAplicado,
   folioUrl,
   cuenta,
   periodo,
@@ -54,7 +47,6 @@ const {
   seleccionarFolioUrl,
 } = usarEstadoCuenta();
 
-const { copiado: numeroCopiado, copiar: copiarNumero } = usarPortapapeles(1500);
 const errorExportacion = ref<string | null>(null);
 let disparadorPrevio: HTMLElement | null = null;
 
@@ -79,7 +71,8 @@ const chipActivo = computed<"7" | "30" | "todo" | null>(() => {
 
 const serieSaldo = computed(() => {
   if (!periodo.value) return [];
-  return construirSerieSaldo(periodo.value.saldo_inicial, movimientos.value);
+  const hayAnteriores = desplazamientoAplicado.value + movimientos.value.length < total.value;
+  return construirSerieSaldo(periodo.value.saldo_inicial, movimientos.value, hayAnteriores);
 });
 
 async function manejarActualizar(): Promise<void> {
@@ -231,88 +224,13 @@ function cerrarComprobante(): void {
     </div>
 
     <template v-if="cuenta && periodo">
-      <div
-        class="grid gap-4 rounded-lg border border-border bg-card p-5 shadow-sm md:grid-cols-[1fr_auto]"
-      >
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-mono text-lg font-semibold text-foreground cifra-tabular">
-              {{ cuenta.numero_cuenta }}
-            </span>
-            <button
-              type="button"
-              class="inline-flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground hover:bg-accent hover:text-foreground"
-              :aria-label="`Copiar número ${cuenta.numero_cuenta}`"
-              @click="void copiarNumero(cuenta.numero_cuenta)"
-            >
-              <Check v-if="numeroCopiado" class="h-3.5 w-3.5 text-success" aria-hidden="true" />
-              <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-          <div class="mt-0.5 text-sm font-medium text-foreground">{{ cuenta.titular }}</div>
-
-          <dl class="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4">
-            <div>
-              <dt class="text-muted-foreground">Tipo</dt>
-              <dd class="mt-0.5 font-medium text-foreground">{{ cuenta.tipo_cliente }}</dd>
-            </div>
-            <div>
-              <dt class="text-muted-foreground">Estatus</dt>
-              <dd class="mt-0.5">
-                <span
-                  :class="[
-                    'inline-block rounded border px-1.5 py-0.5 text-[11px] font-medium',
-                    cuenta.estatus === 'ACTIVA'
-                      ? 'border-success-border bg-success-muted text-success-muted-foreground'
-                      : 'border-destructive-border bg-destructive-muted text-destructive-muted-foreground',
-                  ]"
-                >
-                  {{ cuenta.estatus }}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt class="text-muted-foreground">Sistema</dt>
-              <dd class="mt-0.5 font-medium text-foreground">
-                {{
-                  cuenta.sistema
-                    ? `${cuenta.sistema} · ${NOMBRES_SISTEMAS[cuenta.sistema]}`
-                    : "Común"
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-muted-foreground">Apertura</dt>
-              <dd class="mt-0.5 font-medium text-foreground cifra-tabular">
-                {{ formatearFechaCalendario(cuenta.fecha_apertura) }}
-              </dd>
-            </div>
-          </dl>
-
-          <RouterLink
-            v-if="cuenta.transacciones_rechazadas > 0"
-            :to="{ path: '/', query: { q: cuenta.numero_cuenta, estatus: 'RECHAZADA' } }"
-            class="mt-3 inline-block text-xs text-destructive underline underline-offset-3"
-          >
-            Ver {{ cuenta.transacciones_rechazadas }} rechazos en la bitácora →
-          </RouterLink>
-        </div>
-
-        <div class="md:text-right">
-          <div class="text-xs text-muted-foreground">Saldo actual</div>
-          <div class="mt-0.5 text-3xl font-semibold tracking-tight text-foreground cifra-tabular">
-            {{ formatearImporte(cuenta.saldo) }}
-          </div>
-          <div class="mt-1 text-xs text-muted-foreground">
-            Último movimiento: {{ formatearFechaHoraTabla(cuenta.ultimo_movimiento) }}
-          </div>
-        </div>
-      </div>
+      <FichaCuenta :cuenta="cuenta" />
 
       <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
           data-testid="chip-estado-7"
+          :aria-pressed="chipActivo === '7'"
           :class="[
             'h-8 rounded-full border px-3 text-xs transition-colors',
             chipActivo === '7'
@@ -326,6 +244,7 @@ function cerrarComprobante(): void {
         <button
           type="button"
           data-testid="chip-estado-30"
+          :aria-pressed="chipActivo === '30'"
           :class="[
             'h-8 rounded-full border px-3 text-xs transition-colors',
             chipActivo === '30'
@@ -339,6 +258,7 @@ function cerrarComprobante(): void {
         <button
           type="button"
           data-testid="chip-estado-todo"
+          :aria-pressed="chipActivo === 'todo'"
           :class="[
             'h-8 rounded-full border px-3 text-xs transition-colors',
             chipActivo === 'todo'
@@ -356,6 +276,7 @@ function cerrarComprobante(): void {
             id="estado-desde"
             type="date"
             :value="desde"
+            :max="hasta || undefined"
             class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
             @change="(e) => actualizarDesde((e.target as HTMLInputElement).value)"
           />
@@ -364,6 +285,7 @@ function cerrarComprobante(): void {
             id="estado-hasta"
             type="date"
             :value="hasta"
+            :min="desde || undefined"
             class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
             @change="(e) => actualizarHasta((e.target as HTMLInputElement).value)"
           />
@@ -411,7 +333,7 @@ function cerrarComprobante(): void {
       <div class="rounded-lg border border-border bg-card p-4 shadow-sm">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-sm font-semibold text-foreground">Evolución del saldo</h2>
-          <span class="text-xs text-muted-foreground">saldo_resultante de cada movimiento</span>
+          <span class="text-xs text-muted-foreground">Saldo resultante de cada movimiento</span>
         </div>
         <GraficaEvolucionSaldo :puntos="serieSaldo" />
       </div>
