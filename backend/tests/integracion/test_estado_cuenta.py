@@ -144,17 +144,16 @@ async def test_detalle_y_movimientos_devuelven_404_si_no_existe_o_formato_invali
         assert r.json()["error"] == "CUENTA_NO_ENCONTRADA"
 
 
-async def test_cuentas_de_la_docente_devuelven_404_en_detalle_y_movimientos(motor, cliente):
+async def test_cuentas_de_la_docente_se_consultan_con_su_titular_ficticio(motor, cliente):
     await cargar_semilla(motor)
 
     for cli in CLIENTES_DE_LA_DOCENTE:
         for cuenta in cli.cuentas:
             r_detalle = await cliente.get(f"{RUTA_CUENTAS}/{cuenta.numero_cuenta}")
             r_movs = await cliente.get(f"{RUTA_CUENTAS}/{cuenta.numero_cuenta}/movimientos")
-            assert r_detalle.status_code == 404
-            assert r_movs.status_code == 404
-            assert r_detalle.json()["error"] == "CUENTA_NO_ENCONTRADA"
-            assert r_movs.json()["error"] == "CUENTA_NO_ENCONTRADA"
+            assert r_detalle.status_code == 200
+            assert r_movs.status_code == 200
+            assert r_detalle.json()["titular"] == cli.nombre
 
 
 async def test_movimientos_cuenta_vacia(cuentas_del_pr8, cliente):

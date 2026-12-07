@@ -18,7 +18,7 @@ El servicio expone un endpoint de negocio para transacciones y varias rutas de c
 - `GET /api/transacciones/{folio_operacion}`: detalle completo con `titular_origen`, `motivo_rechazo`, `fecha_hora_solicitud` y los movimientos generados.
 - `GET /api/resumen`: totales, actividad por sistema, rechazos por código, por tipo y por día para el panel de integración. Acepta `desde` y `hasta`.
 - `GET /api/cuentas`: cuentas con su saldo actual (`q`, `sistema`, `tipo_cliente`, `estatus`, `limite`, `desplazamiento`) para la vista de cuentas. Nunca incluye el RFC ni el correo.
-- `GET /api/cuentas/{numero_cuenta}` y `GET /api/cuentas/{numero_cuenta}/movimientos`: detalle de la cuenta y estado de cuenta del periodo (saldo inicial, abonos, cargos, saldo final y movimientos) para el estado de cuenta. Las cuentas de la docente no se exponen y responden 404.
+- `GET /api/cuentas/{numero_cuenta}` y `GET /api/cuentas/{numero_cuenta}/movimientos`: detalle de la cuenta y estado de cuenta del periodo (saldo inicial, abonos, cargos, saldo final y movimientos) para el estado de cuenta.
 - `GET /api/salud`: responde 200 si la base de datos contesta y 503 si no.
 
 Todas las consultas responden con `Cache-Control: no-store`.
@@ -95,7 +95,7 @@ La semilla crea 33 cuentas:
   - una cuenta de cliente con fondos;
   - otra cuenta de cliente con saldo bajo, para probar R03.
 - Una cuenta inactiva, `3514126810`, para probar R01 y R02.
-- Cinco cuentas de la docente (dos clientes con RFC ficticio), que no se publican en la guía ni aparecen en las consultas de cuentas.
+- Cinco cuentas de prueba para la docente (dos clientes ficticios: Regina Castañeda Olvera y Consultoría Tech), que aparecen en las consultas de cuentas pero no se publican en la guía.
 
 Las dos cuentas de cliente de cada sistema están a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `backend/app/semilla.py`.
 
