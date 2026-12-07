@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import BitacoraVista from "@/pages/BitacoraVista.vue";
 import CuentasVista from "@/pages/CuentasVista.vue";
 import EstadoCuentaVista from "@/pages/EstadoCuentaVista.vue";
+import MovimientosVista from "@/pages/MovimientosVista.vue";
 import PanelVista from "@/pages/PanelVista.vue";
 
 const router = createRouter({
@@ -22,6 +23,14 @@ const router = createRouter({
       component: BitacoraVista,
       meta: {
         titulo: "Transacciones",
+      },
+    },
+    {
+      path: "/movimientos",
+      name: "movimientos",
+      component: MovimientosVista,
+      meta: {
+        titulo: "Movimientos",
       },
     },
     {

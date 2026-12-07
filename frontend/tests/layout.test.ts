@@ -22,6 +22,12 @@ function crearRouterDePrueba() {
         component: { template: "<div data-testid='contenido'>Bitácora</div>" },
       },
       {
+        path: "/movimientos",
+        name: "movimientos",
+        meta: { titulo: "Movimientos" },
+        component: { template: "<div data-testid='contenido'>Movimientos</div>" },
+      },
+      {
         path: "/cuentas",
         name: "cuentas",
         meta: { titulo: "Cuentas" },
@@ -32,6 +38,12 @@ function crearRouterDePrueba() {
         name: "estado-cuenta",
         meta: { titulo: "Estado de cuenta", seccion: "Cuentas" },
         component: { template: "<div data-testid='contenido'>Estado de cuenta</div>" },
+      },
+      {
+        path: "/ventanilla",
+        name: "ventanilla",
+        meta: { titulo: "Ventanilla" },
+        component: { template: "<div data-testid='contenido'>Ventanilla</div>" },
       },
     ],
   });
@@ -55,20 +67,29 @@ describe("MarcoAplicacion (layout Concierge)", () => {
 
     expect(wrapper.text()).toContain("Resort · Banco");
     expect(wrapper.text()).toContain("Monitoreo");
+    expect(wrapper.text()).toContain("Operación");
     expect(wrapper.text()).toContain("Panel");
     expect(wrapper.text()).toContain("Transacciones");
+    expect(wrapper.text()).toContain("Movimientos");
     expect(wrapper.text()).toContain("Cuentas");
+    expect(wrapper.text()).toContain("Ventanilla");
     expect(wrapper.text()).toContain("Banco");
 
     const enlacePanel = wrapper.find('a[href="/panel"]');
     const enlaceTransacciones = wrapper.find('a[href="/"]');
+    const enlaceMovimientos = wrapper.find('a[href="/movimientos"]');
     const enlaceCuentas = wrapper.find('a[href="/cuentas"]');
+    const enlaceVentanilla = wrapper.find('a[href="/ventanilla"]');
     expect(enlacePanel.exists()).toBe(true);
     expect(enlaceTransacciones.exists()).toBe(true);
+    expect(enlaceMovimientos.exists()).toBe(true);
     expect(enlaceCuentas.exists()).toBe(true);
+    expect(enlaceVentanilla.exists()).toBe(true);
     expect(enlaceTransacciones.attributes("aria-current")).toBe("page");
     expect(enlacePanel.attributes("aria-current")).toBeUndefined();
+    expect(enlaceMovimientos.attributes("aria-current")).toBeUndefined();
     expect(enlaceCuentas.attributes("aria-current")).toBeUndefined();
+    expect(enlaceVentanilla.attributes("aria-current")).toBeUndefined();
 
     const enlaceGuia = wrapper.find('a[href="/guia/"]');
     const enlaceDocs = wrapper.find('a[href="/docs"]');
@@ -78,6 +99,10 @@ describe("MarcoAplicacion (layout Concierge)", () => {
     await router.push("/panel");
     expect(wrapper.find('a[href="/panel"]').attributes("aria-current")).toBe("page");
     expect(wrapper.get('nav[aria-label="Ubicación"]').text()).toContain("Panel");
+
+    await router.push("/movimientos");
+    expect(wrapper.find('a[href="/movimientos"]').attributes("aria-current")).toBe("page");
+    expect(wrapper.get('nav[aria-label="Ubicación"]').text()).toContain("Movimientos");
   });
 
   it("mantiene activo Cuentas y muestra breadcrumb Banco / Cuentas / :numero en estado de cuenta", async () => {
