@@ -71,6 +71,7 @@ export function usarVentanilla() {
       controladorActivo.abort();
       controladorActivo = null;
     }
+    enviando.value = false;
     clave.value = "";
     guardarClaveAlmacenada("");
     resultado.value = null;

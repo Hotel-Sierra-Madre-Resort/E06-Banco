@@ -210,6 +210,38 @@ describe("usarVentanilla (composable)", () => {
     expect(ventanilla.enviando.value).toBe(false);
     ventanilla.detener();
   });
+
+  it("restablece enviando al cerrar ventanilla con una petición en vuelo", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockResolvedValueOnce(respuestaJson(crearComprobanteAjuste(), 201));
+
+    const ventanilla = crearVentanillaEnScope();
+    ventanilla.guardarClave("clave-uno");
+
+    void ventanilla.enviarAjuste({
+      numero_cuenta: "7044102836",
+      tipo: "DEPOSITO",
+      importe: 100,
+      concepto: "En vuelo",
+    });
+    expect(ventanilla.enviando.value).toBe(true);
+
+    ventanilla.cerrarVentanilla();
+    expect(ventanilla.enviando.value).toBe(false);
+
+    ventanilla.guardarClave("clave-dos");
+    const segundo = await ventanilla.enviarAjuste({
+      numero_cuenta: "7044102836",
+      tipo: "DEPOSITO",
+      importe: 100,
+      concepto: "Reintento",
+    });
+    expect(segundo?.estatus).toBe("APROBADA");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    ventanilla.detener();
+  });
 });
 
 function crearCuentaEjemplo(sobreescritura: Partial<ResumenCuenta> = {}): ResumenCuenta {
@@ -469,5 +501,87 @@ describe("VentanillaVista (/ventanilla)", () => {
     expect(sessionStorage.getItem(CLAVE_VENTANILLA_STORAGE)).toBeNull();
     expect(wrapper.find('[data-testid="input-clave-ventanilla"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="error-ventanilla"]').text()).toContain("clave");
+  });
+
+  it("limpia buscando al vaciar la búsqueda en vuelo, valida importe inline, no muestra saldo negativo y reinicia borrador al cerrar", async () => {
+    sessionStorage.setItem(CLAVE_VENTANILLA_STORAGE, "clave-secreta-ventanilla");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+      const ruta = String(url);
+      if (ruta === "/api/salud") return Promise.resolve(respuestaJson({ estatus: "ok", base_de_datos: "ok" }));
+      if (ruta.startsWith("/api/cuentas?q=pendiente")) {
+        return new Promise<Response>(() => {});
+      }
+      if (ruta.startsWith("/api/cuentas")) {
+        return Promise.resolve(
+          respuestaJson({
+            total: 2,
+            limite: 10,
+            desplazamiento: 0,
+            cuentas: [
+              crearCuentaEjemplo({ numero_cuenta: "7044102836", saldo: 100, estatus: "ACTIVA" }),
+              crearCuentaEjemplo({ numero_cuenta: "3514126810", saldo: 5000, estatus: "INACTIVA" }),
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(respuestaJson({}, 500));
+    });
+
+    const { wrapper } = await montarVentanilla();
+
+    // Vaciar búsqueda mientras está en vuelo quita "Buscando cuentas…"
+    await wrapper.get('[data-testid="input-buscar-cuenta"]').setValue("pendiente");
+    await vi.advanceTimersByTimeAsync(320);
+    expect(wrapper.text()).toContain("Buscando cuentas…");
+
+    await wrapper.get('[data-testid="input-buscar-cuenta"]').setValue("");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Buscando cuentas…");
+
+    // Carga cuentas y selecciona la activa con saldo $100.00
+    await wrapper.get('[data-testid="input-buscar-cuenta"]').setValue("Regina");
+    await vi.advanceTimersByTimeAsync(320);
+    await flushPromises();
+    await wrapper.get('[data-testid="opcion-cuenta-7044102836"]').trigger("click");
+
+    // Importe inválido muestra error inline y bloquea revisar
+    await wrapper.get('[data-testid="input-concepto"]').setValue("Prueba");
+    await wrapper.get('[data-testid="input-importe"]').setValue("12.345");
+    expect(wrapper.get('[data-testid="error-importe"]').text()).toContain("máximo 2 decimales");
+    expect(wrapper.get('[data-testid="boton-revisar-ajuste"]').attributes("disabled")).toBeDefined();
+
+    // Retiro mayor al saldo no muestra saldo negativo en confirmación
+    await wrapper.get('[data-testid="tipo-retiro"]').trigger("click");
+    await wrapper.get('[data-testid="input-importe"]').setValue("500");
+    expect(wrapper.find('[data-testid="error-importe"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="boton-revisar-ajuste"]').trigger("click");
+    const panelFondos = wrapper.get('[data-testid="panel-confirmacion"]').text();
+    expect(panelFondos).toContain("Sin cambios (fondos insuficientes)");
+    expect(panelFondos).not.toContain("-$400.00");
+
+    // Cuenta inactiva muestra "Sin cambios (cuenta inactiva)"
+    await wrapper.get('[data-testid="boton-editar-ajuste"]').trigger("click");
+    await wrapper.get('[data-testid="boton-cambiar-cuenta"]').trigger("click");
+    await wrapper.get('[data-testid="input-buscar-cuenta"]').setValue("3514126810");
+    await vi.advanceTimersByTimeAsync(320);
+    await flushPromises();
+    await wrapper.get('[data-testid="opcion-cuenta-3514126810"]').trigger("click");
+    await wrapper.get('[data-testid="tipo-deposito"]').trigger("click");
+    await wrapper.get('[data-testid="input-importe"]').setValue("500");
+    await wrapper.get('[data-testid="input-concepto"]').setValue("Prueba inactiva");
+    await wrapper.get('[data-testid="boton-revisar-ajuste"]').trigger("click");
+    expect(wrapper.get('[data-testid="panel-confirmacion"]').text()).toContain(
+      "Sin cambios (cuenta inactiva)",
+    );
+
+    // Cerrar ventanilla limpia borrador para el siguiente operador
+    await wrapper.get('[data-testid="boton-cerrar-ventanilla"]').trigger("click");
+    await wrapper.get('[data-testid="input-clave-ventanilla"]').setValue("otra-clave");
+    await wrapper.get('form[data-testid="form-clave-ventanilla"]').trigger("submit");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="cuenta-seleccionada"]').exists()).toBe(false);
+    expect((wrapper.get('[data-testid="input-importe"]').element as HTMLInputElement).value).toBe("");
+    expect((wrapper.get('[data-testid="input-concepto"]').element as HTMLInputElement).value).toBe("");
   });
 });

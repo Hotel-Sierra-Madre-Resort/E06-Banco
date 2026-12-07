@@ -10,7 +10,7 @@ import BuscadorCuentaVentanilla from "@/components/ventanilla/BuscadorCuentaVent
 import ComprobanteAjuste from "@/components/ventanilla/ComprobanteAjuste.vue";
 import { usarSalud } from "@/composables/usarSalud";
 import { usarVentanilla } from "@/composables/usarVentanilla";
-import { formatearImporte } from "@/lib/formato";
+import { etiquetaTipoOperacion, formatearImporte } from "@/lib/formato";
 
 const IMPORTE_VALIDO_RE = /^\d+(?:\.\d{1,2})?$/;
 const LIMITE_IMPORTE = 10_000_000_000;
@@ -58,6 +58,22 @@ const saldoEsperado = computed(() => {
   const resultanteCentavos =
     tipo.value === "DEPOSITO" ? saldoCentavos + importeCentavos : saldoCentavos - importeCentavos;
   return resultanteCentavos / 100;
+});
+
+const textoSaldoEsperado = computed(() => {
+  if (!cuentaSeleccionada.value || saldoEsperado.value === null) return "—";
+  if (cuentaSeleccionada.value.estatus === "INACTIVA") {
+    return "Sin cambios (cuenta inactiva)";
+  }
+  if (tipo.value === "RETIRO" && saldoEsperado.value < 0) {
+    return "Sin cambios (fondos insuficientes)";
+  }
+  return formatearImporte(saldoEsperado.value);
+});
+
+const errorImporte = computed(() => {
+  if (importeTexto.value.trim() === "" || importeNumerico.value !== null) return null;
+  return "Ingresa un importe mayor a 0 con máximo 2 decimales.";
 });
 
 const advertenciaOperacion = computed(() => {
@@ -120,6 +136,10 @@ function iniciarNuevoAjuste(): void {
 function manejarCerrarVentanilla(): void {
   cerrarVentanilla();
   confirmando.value = false;
+  cuentaSeleccionada.value = null;
+  tipo.value = "DEPOSITO";
+  importeTexto.value = "";
+  concepto.value = "";
 }
 </script>
 
@@ -220,6 +240,13 @@ function manejarCerrarVentanilla(): void {
                 placeholder="0.00"
                 class="cifra-tabular h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none disabled:opacity-60"
               />
+              <p
+                v-if="errorImporte"
+                data-testid="error-importe"
+                class="text-xs text-destructive-muted-foreground"
+              >
+                {{ errorImporte }}
+              </p>
             </div>
 
             <div class="space-y-1.5">
@@ -289,14 +316,13 @@ function manejarCerrarVentanilla(): void {
             <div>
               <dt class="text-muted-foreground">Operación e importe</dt>
               <dd class="cifra-tabular font-semibold text-foreground">
-                {{ tipo === "DEPOSITO" ? "Depósito" : "Retiro" }} ·
-                {{ formatearImporte(importeNumerico) }}
+                {{ etiquetaTipoOperacion(tipo) }} · {{ formatearImporte(importeNumerico) }}
               </dd>
             </div>
             <div>
               <dt class="text-muted-foreground">Saldo resultante esperado</dt>
               <dd class="cifra-tabular font-semibold text-foreground">
-                {{ formatearImporte(saldoEsperado) }}
+                {{ textoSaldoEsperado }}
               </dd>
             </div>
           </dl>

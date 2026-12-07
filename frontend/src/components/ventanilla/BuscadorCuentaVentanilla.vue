@@ -37,6 +37,7 @@ function cancelarPendiente(): void {
     controlador.abort();
     controlador = null;
   }
+  buscando.value = false;
 }
 
 async function ejecutarBusqueda(texto: string): Promise<void> {
