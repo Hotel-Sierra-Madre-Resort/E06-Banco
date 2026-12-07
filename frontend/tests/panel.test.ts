@@ -157,6 +157,8 @@ describe("PanelVista (IG 6.2)", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/resumen", expect.any(Object));
 
     expect(wrapper.text()).toContain("Solo lectura");
+    expect(wrapper.get('[data-testid="estado-salud"]').attributes("role")).toBe("status");
+    expect(wrapper.get('[data-testid="estado-salud"]').text()).toContain("En línea");
     expect(wrapper.text()).toContain("En línea");
     expect(wrapper.text()).toContain("152");
     expect(wrapper.text()).toContain("69");

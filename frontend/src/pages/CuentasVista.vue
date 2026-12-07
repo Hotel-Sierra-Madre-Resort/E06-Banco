@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { AlertCircle, Check, Copy, Download, Lock, RefreshCw } from "lucide-vue-next";
+import { AlertCircle, Check, Copy, Download, RefreshCw } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import FiltrosCuentas from "@/components/cuentas/FiltrosCuentas.vue";
 import TablaCuentas from "@/components/cuentas/TablaCuentas.vue";
+import InsigniasVista from "@/components/layout/InsigniasVista.vue";
 import { usarCuentas } from "@/composables/usarCuentas";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { ESTADOS_SALUD, usarSalud } from "@/composables/usarSalud";
+import { usarSalud } from "@/composables/usarSalud";
 import { descargarCsvCuentas, generarCsvCuentas } from "@/lib/csv";
 import { formatearHoraActualizacion } from "@/lib/formato";
 
@@ -41,7 +42,6 @@ const {
 const { copiado: csvCopiado, copiar: copiarCsv } = usarPortapapeles(2000);
 const errorExportacion = ref<string | null>(null);
 
-const indicadorSalud = computed(() => ESTADOS_SALUD[estadoSalud.value]);
 const textoActualizacion = computed(() =>
   ultimaActualizacion.value
     ? `Actualizado ${formatearHoraActualizacion(ultimaActualizacion.value)}`
@@ -88,20 +88,7 @@ function abrirCuenta(numeroCuenta: string): void {
   <section class="space-y-4">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span
-            class="inline-flex items-center gap-1.5 rounded border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
-          >
-            <Lock class="h-3 w-3" aria-hidden="true" />
-            <span>Solo lectura</span>
-          </span>
-          <span
-            class="inline-flex items-center gap-1.5 rounded border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground"
-          >
-            <span :class="['h-2 w-2 rounded-full', indicadorSalud.clasePunto]" aria-hidden="true" />
-            <span>{{ indicadorSalud.etiqueta }}</span>
-          </span>
-        </div>
+        <InsigniasVista :estado-salud="estadoSalud" />
         <h1 class="mt-1.5 text-2xl font-semibold tracking-tight text-foreground">Cuentas</h1>
         <p class="text-sm text-muted-foreground">
           Cuentas de prueba del Banco, su titular, el sistema al que pertenecen y su saldo actual.

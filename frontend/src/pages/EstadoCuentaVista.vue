@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertCircle, Download, FileDown, Lock, RefreshCw } from "lucide-vue-next";
+import { AlertCircle, Download, FileDown, RefreshCw } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 
@@ -7,8 +7,9 @@ import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
 import FichaCuenta from "@/components/cuentas/FichaCuenta.vue";
 import GraficaEvolucionSaldo from "@/components/cuentas/GraficaEvolucionSaldo.vue";
 import TablaMovimientosCuenta from "@/components/cuentas/TablaMovimientosCuenta.vue";
+import InsigniasVista from "@/components/layout/InsigniasVista.vue";
 import { usarEstadoCuenta } from "@/composables/usarEstadoCuenta";
-import { ESTADOS_SALUD, usarSalud } from "@/composables/usarSalud";
+import { usarSalud } from "@/composables/usarSalud";
 import { descargarCsvEstadoCuenta } from "@/lib/csv";
 import {
   formatearFechaCalendario,
@@ -50,7 +51,6 @@ const {
 const errorExportacion = ref<string | null>(null);
 let disparadorPrevio: HTMLElement | null = null;
 
-const indicadorSalud = computed(() => ESTADOS_SALUD[estadoSalud.value]);
 const textoActualizacion = computed(() =>
   ultimaActualizacion.value
     ? `Actualizado ${formatearHoraActualizacion(ultimaActualizacion.value)}`
@@ -125,20 +125,7 @@ function cerrarComprobante(): void {
   <section class="space-y-4">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span
-            class="inline-flex items-center gap-1.5 rounded border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
-          >
-            <Lock class="h-3 w-3" aria-hidden="true" />
-            <span>Solo lectura</span>
-          </span>
-          <span
-            class="inline-flex items-center gap-1.5 rounded border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground"
-          >
-            <span :class="['h-2 w-2 rounded-full', indicadorSalud.clasePunto]" aria-hidden="true" />
-            <span>{{ indicadorSalud.etiqueta }}</span>
-          </span>
-        </div>
+        <InsigniasVista :estado-salud="estadoSalud" />
         <h1 class="mt-1.5 text-2xl font-semibold tracking-tight text-foreground">
           Estado de cuenta
         </h1>

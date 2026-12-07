@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertCircle, Lock, RefreshCw } from "lucide-vue-next";
+import { AlertCircle, RefreshCw } from "lucide-vue-next";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
@@ -8,8 +8,9 @@ import type { CodigoRechazo } from "@/api/transacciones";
 import GraficaActividadDiaria from "@/components/panel/GraficaActividadDiaria.vue";
 import ListaRechazosCodigo from "@/components/panel/ListaRechazosCodigo.vue";
 import TablaIntegracionSistemas from "@/components/panel/TablaIntegracionSistemas.vue";
+import InsigniasVista from "@/components/layout/InsigniasVista.vue";
 import { usarResumen } from "@/composables/usarResumen";
-import { ESTADOS_SALUD, usarSalud } from "@/composables/usarSalud";
+import { usarSalud } from "@/composables/usarSalud";
 import {
   etiquetaTipoOperacion,
   formatearHoraActualizacion,
@@ -33,7 +34,6 @@ const {
   actualizarHasta,
 } = usarResumen();
 
-const indicadorSalud = computed(() => ESTADOS_SALUD[estadoSalud.value]);
 const textoActualizacion = computed(() =>
   ultimaActualizacion.value
     ? `Actualizado ${formatearHoraActualizacion(ultimaActualizacion.value)}`
@@ -100,20 +100,7 @@ function abrirBitacoraCodigo(codigo: CodigoRechazo): void {
   <section class="space-y-4">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span
-            class="inline-flex items-center gap-1.5 rounded border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
-          >
-            <Lock class="h-3 w-3" aria-hidden="true" />
-            <span>Solo lectura</span>
-          </span>
-          <span
-            class="inline-flex items-center gap-1.5 rounded border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground"
-          >
-            <span :class="['h-2 w-2 rounded-full', indicadorSalud.clasePunto]" aria-hidden="true" />
-            <span>{{ indicadorSalud.etiqueta }}</span>
-          </span>
-        </div>
+        <InsigniasVista :estado-salud="estadoSalud" />
         <h1 class="mt-1.5 text-2xl font-semibold tracking-tight text-foreground">
           Panel de integración
         </h1>

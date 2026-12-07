@@ -94,6 +94,8 @@ describe("CuentasVista (IG 6.3)", () => {
       expect.any(Object),
     );
     expect(wrapper.text()).toContain("Solo lectura");
+    expect(wrapper.get('[data-testid="estado-salud"]').attributes("role")).toBe("status");
+    expect(wrapper.get('[data-testid="estado-salud"]').text()).toContain("En línea");
     expect(wrapper.text()).toContain("3 cuentas");
     expect(wrapper.text()).toContain("Común");
 
