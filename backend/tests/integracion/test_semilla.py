@@ -3,7 +3,13 @@ from decimal import Decimal
 from sqlalchemy import text
 
 from app.esquemas import EJEMPLOS_SOLTRANSF
-from app.semilla import CORREO_DE_LA_DOCENTE, SISTEMAS, cargar_semilla
+from app.semilla import (
+    CLIENTES_DE_LA_DOCENTE,
+    CLIENTES_DEL_PR8,
+    CORREO_DE_LA_DOCENTE,
+    SISTEMAS,
+    cargar_semilla,
+)
 from tests.integracion.datos import MARIANA, contar, enviar, saldo
 
 NOMBRES_DEL_PR8 = {"Mariana Salcido Ruiz", "Luis Fernando Arce Molina", "Hotel Resort Sierra Madre"}
@@ -244,3 +250,55 @@ async def test_los_ejemplos_del_contrato_dan_aprobada_y_r03(motor, cliente):
 
     assert transferencia.json()["estatus"] == "APROBADA"
     assert sin_fondos.json()["codigo_rechazo"] == "R03"
+
+
+async def test_asigna_sistema_y_visibilidad_a_las_33_cuentas(motor):
+    await cargar_semilla(motor)
+
+    filas = await consultar(
+        motor, "SELECT numero_cuenta, sistema, visible_en_consultas FROM cuenta"
+    )
+    por_numero = {numero: (sistema, visible) for numero, sistema, visible in filas}
+
+    assert len(por_numero) == 33
+    for sistema in SISTEMAS:
+        for numero in (sistema.receptora, sistema.con_fondos, sistema.saldo_bajo):
+            assert por_numero[numero] == (sistema.sistema, True)
+
+    for cliente_pr8 in CLIENTES_DEL_PR8:
+        for cuenta in cliente_pr8.cuentas:
+            assert por_numero[cuenta.numero_cuenta] == (None, True)
+
+    for cliente_docente in CLIENTES_DE_LA_DOCENTE:
+        for cuenta in cliente_docente.cuentas:
+            assert por_numero[cuenta.numero_cuenta] == (None, False)
+
+
+async def test_repetir_semilla_restaura_sistema_y_visibilidad_sin_cambiar_saldos(motor):
+    await cargar_semilla(motor)
+    async with motor.begin() as conexion:
+        await conexion.execute(
+            text(
+                "UPDATE cuenta SET sistema = NULL, visible_en_consultas = false, saldo = 123.45 "
+                "WHERE numero_cuenta = '2047391856'"
+            )
+        )
+        await conexion.execute(
+            text(
+                "UPDATE cuenta SET sistema = 'RES', visible_en_consultas = true, saldo = 4321.00 "
+                "WHERE numero_cuenta = '7044102836'"
+            )
+        )
+
+    await cargar_semilla(motor)
+
+    filas = await consultar(
+        motor,
+        "SELECT numero_cuenta, sistema, visible_en_consultas, saldo FROM cuenta "
+        "WHERE numero_cuenta IN ('2047391856', '7044102836')",
+    )
+    por_numero = {
+        numero: (sistema, visible, saldo_bd) for numero, sistema, visible, saldo_bd in filas
+    }
+    assert por_numero["2047391856"] == ("RES", True, Decimal("123.45"))
+    assert por_numero["7044102836"] == (None, False, Decimal("4321.00"))

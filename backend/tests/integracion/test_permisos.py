@@ -48,6 +48,8 @@ async def test_el_rol_de_la_app_no_es_dueno_de_ninguna_tabla(motor):
         "SELECT setval('folio_operacion_2026_seq', 1)",
         "UPDATE cuenta SET estatus = 'INACTIVA'",
         "UPDATE cuenta SET id_cliente = 1",
+        "UPDATE cuenta SET sistema = 'RES'",
+        "UPDATE cuenta SET visible_en_consultas = false",
     ],
 )
 async def test_el_rol_de_la_app_no_puede_cambiar_el_esquema_ni_borrar_datos(motor, sentencia):
@@ -94,3 +96,13 @@ async def test_el_rol_de_la_app_puede_consultar_movimientos_y_codigos_de_rechazo
 
     assert movimientos == 0
     assert codigos == 6
+
+
+async def test_el_rol_de_la_app_puede_leer_sistema_y_visibilidad_de_cuentas(motor):
+    async with motor.begin() as conexion:
+        await conexion.execute(text(f"SET LOCAL ROLE {ROL_DE_LA_APP}"))
+        filas = list(
+            await conexion.execute(text("SELECT sistema, visible_en_consultas FROM cuenta LIMIT 1"))
+        )
+
+    assert filas == []

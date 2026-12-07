@@ -1,3 +1,4 @@
+import type { MovimientoCuenta, ResumenCuenta } from "@/api/cuentas";
 import type { ResumenTransaccion } from "@/api/transacciones";
 import { formatearFechaArchivo } from "@/lib/formato";
 
@@ -37,11 +38,44 @@ function sanitizarYEscaparCelda(valor: string | number | null | undefined): stri
   return texto;
 }
 
-export function generarCsvTransacciones(transacciones: ResumenTransaccion[]): string {
-  const filas = [ENCABEZADOS_CSV.join(",")];
+const ENCABEZADOS_CUENTAS_CSV = [
+  "Número de cuenta",
+  "Titular",
+  "Tipo",
+  "Sistema",
+  "Estatus",
+  "Saldo",
+  "Fecha de apertura",
+  "Último movimiento",
+];
 
-  for (const item of transacciones) {
-    const celdas = [
+const ENCABEZADOS_MOVIMIENTOS_CSV = [
+  "Fecha y hora",
+  "Folio",
+  "Operación",
+  "Concepto",
+  "Contraparte",
+  "Sistema",
+  "Cargo",
+  "Abono",
+  "Saldo resultante",
+];
+
+function construirTablaCsv(
+  encabezados: readonly string[],
+  filasDatos: readonly (readonly (string | number | null | undefined)[])[],
+): string {
+  const filas = [encabezados.join(",")];
+  for (const fila of filasDatos) {
+    filas.push(fila.map(sanitizarYEscaparCelda).join(","));
+  }
+  return filas.join("\r\n");
+}
+
+export function generarCsvTransacciones(transacciones: ResumenTransaccion[]): string {
+  return construirTablaCsv(
+    ENCABEZADOS_CSV,
+    transacciones.map((item) => [
       item.folio_operacion,
       item.folio_solicitud,
       item.fecha_hora,
@@ -53,12 +87,41 @@ export function generarCsvTransacciones(transacciones: ResumenTransaccion[]): st
       item.estatus,
       item.codigo_rechazo,
       item.concepto,
-    ].map(sanitizarYEscaparCelda);
+    ]),
+  );
+}
 
-    filas.push(celdas.join(","));
-  }
+export function generarCsvCuentas(cuentas: readonly ResumenCuenta[]): string {
+  return construirTablaCsv(
+    ENCABEZADOS_CUENTAS_CSV,
+    cuentas.map((cuenta) => [
+      cuenta.numero_cuenta,
+      cuenta.titular,
+      cuenta.tipo_cliente,
+      cuenta.sistema ?? "Común",
+      cuenta.estatus,
+      cuenta.saldo,
+      cuenta.fecha_apertura,
+      cuenta.ultimo_movimiento,
+    ]),
+  );
+}
 
-  return filas.join("\r\n");
+export function generarCsvEstadoCuenta(movimientos: readonly MovimientoCuenta[]): string {
+  return construirTablaCsv(
+    ENCABEZADOS_MOVIMIENTOS_CSV,
+    movimientos.map((mov) => [
+      mov.fecha_hora,
+      mov.folio_operacion,
+      mov.tipo_operacion,
+      mov.concepto,
+      mov.contraparte,
+      mov.sistema_solicitante,
+      mov.tipo_movimiento === "RETIRO" ? mov.importe : null,
+      mov.tipo_movimiento === "DEPOSITO" ? mov.importe : null,
+      mov.saldo_resultante,
+    ]),
+  );
 }
 
 export async function copiarAlPortapapeles(texto: string): Promise<void> {
@@ -92,6 +155,27 @@ export function descargarCsvTransacciones(
 ): string {
   const nombreArchivo = `bitacora_transacciones_${formatearFechaArchivo(fechaReferencia)}.csv`;
   const contenido = `\uFEFF${generarCsvTransacciones(transacciones)}`;
+  descargadorCsv.guardar(contenido, nombreArchivo);
+  return nombreArchivo;
+}
+
+export function descargarCsvCuentas(
+  cuentas: readonly ResumenCuenta[],
+  fechaReferencia: Date = new Date(),
+): string {
+  const nombreArchivo = `cuentas_${formatearFechaArchivo(fechaReferencia)}.csv`;
+  const contenido = `\uFEFF${generarCsvCuentas(cuentas)}`;
+  descargadorCsv.guardar(contenido, nombreArchivo);
+  return nombreArchivo;
+}
+
+export function descargarCsvEstadoCuenta(
+  numeroCuenta: string,
+  movimientos: readonly MovimientoCuenta[],
+  fechaReferencia: Date = new Date(),
+): string {
+  const nombreArchivo = `estado_cuenta_${numeroCuenta}_${formatearFechaArchivo(fechaReferencia)}.csv`;
+  const contenido = `\uFEFF${generarCsvEstadoCuenta(movimientos)}`;
   descargadorCsv.guardar(contenido, nombreArchivo);
   return nombreArchivo;
 }

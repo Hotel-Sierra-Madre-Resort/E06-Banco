@@ -45,6 +45,8 @@ RESTRICCIONES_DEL_PR8 = {
     "ck_movimiento_saldo",
 }
 
+RESTRICCIONES_ADICIONALES = {"ck_cuenta_sistema"}
+
 FILAS_VALIDAS = {
     "cliente": {
         "id_cliente": 1,
@@ -84,6 +86,7 @@ VIOLACIONES_DE_CHECK = [
     ("cliente", {"tipo_cliente": "OTRO"}, "ck_cliente_tipo"),
     ("cuenta", {"saldo": Decimal("-0.01")}, "ck_cuenta_saldo"),
     ("cuenta", {"estatus": "CERRADA"}, "ck_cuenta_estatus"),
+    ("cuenta", {"sistema": "XXX"}, "ck_cuenta_sistema"),
     ("transaccion", {"sistema_solicitante": "XXX"}, "ck_transaccion_sistema"),
     ("transaccion", {"tipo_operacion": "PAGO"}, "ck_transaccion_tipo"),
     ("transaccion", {"codigo_rechazo": "R06"}, "ck_transaccion_estatus"),
@@ -129,7 +132,7 @@ async def test_restricciones_del_pr8_existen_con_sus_nombres(motor):
             )
         )
 
-    assert set(resultado.scalars()) == RESTRICCIONES_DEL_PR8
+    assert set(resultado.scalars()) == RESTRICCIONES_DEL_PR8 | RESTRICCIONES_ADICIONALES
 
 
 async def test_filas_validas_de_las_cuatro_tablas_se_insertan(motor):
@@ -163,6 +166,21 @@ async def test_cuenta_nueva_queda_activa_y_en_cero(motor):
         ).one()
 
     assert (fila.saldo, fila.estatus) == (Decimal("0.00"), "ACTIVA")
+
+
+async def test_cuenta_nueva_queda_visible_y_sin_sistema(motor):
+    async with motor.begin() as conexion:
+        await conexion.execute(insert(TABLAS["cliente"]).values(FILAS_VALIDAS["cliente"]))
+        fila = (
+            await conexion.execute(
+                text(
+                    "INSERT INTO cuenta (numero_cuenta, id_cliente, fecha_apertura) "
+                    "VALUES ('3514126802', 1, current_date) RETURNING sistema, visible_en_consultas"
+                )
+            )
+        ).one()
+
+    assert (fila.sistema, fila.visible_en_consultas) == (None, True)
 
 
 async def test_r06_admite_sistema_solicitante_nulo(motor):
@@ -237,6 +255,36 @@ def test_downgrade_0005_elimina_indice_y_revoca_select_a_banco_app(config_alembi
     try:
         command.downgrade(config_alembic, "0004")
         asyncio.run(comprobar_downgrade_0005(url_bd_pruebas))
+    finally:
+        command.upgrade(config_alembic, "head")
+
+
+async def comprobar_downgrade_0006(url: str) -> None:
+    async with conectar(url) as conexion:
+        indice = await conexion.fetchval(
+            "SELECT indexname FROM pg_indexes "
+            "WHERE schemaname = 'public' AND indexname = 'ix_movimiento_numero_cuenta'"
+        )
+        assert indice is None
+
+        restriccion = await conexion.fetchval(
+            "SELECT conname FROM pg_constraint "
+            "WHERE connamespace = 'public'::regnamespace AND conname = 'ck_cuenta_sistema'"
+        )
+        assert restriccion is None
+
+        columnas = await conexion.fetch(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = 'public' AND table_name = 'cuenta' "
+            "AND column_name IN ('sistema', 'visible_en_consultas')"
+        )
+        assert columnas == []
+
+
+def test_downgrade_0006_elimina_columnas_restriccion_e_indice(config_alembic, url_bd_pruebas):
+    try:
+        command.downgrade(config_alembic, "0005")
+        asyncio.run(comprobar_downgrade_0006(url_bd_pruebas))
     finally:
         command.upgrade(config_alembic, "head")
 

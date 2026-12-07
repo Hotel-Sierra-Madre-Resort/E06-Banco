@@ -3,12 +3,17 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterView, useRoute } from "vue-router";
 
 import BarraLateral from "@/components/layout/BarraLateral.vue";
-import BarraSuperior from "@/components/layout/BarraSuperior.vue";
+import BarraSuperior, { type Miga } from "@/components/layout/BarraSuperior.vue";
 
 const route = useRoute();
 const menuAbierto = ref(false);
 
-const tituloActual = computed(() => String(route.meta.titulo ?? "Transacciones"));
+const migasActuales = computed<Miga[]>(() => {
+  if (route.name === "estado-cuenta" && typeof route.params.numero === "string") {
+    return [{ etiqueta: "Cuentas", to: "/cuentas" }, { etiqueta: route.params.numero }];
+  }
+  return [{ etiqueta: String(route.meta.titulo ?? "Transacciones") }];
+});
 
 function cerrarMenu(): void {
   menuAbierto.value = false;
@@ -50,7 +55,7 @@ onUnmounted(() => {
 
     <div class="flex min-w-0 flex-1 flex-col">
       <BarraSuperior
-        :titulo="tituloActual"
+        :migas="migasActuales"
         :menu-abierto="menuAbierto"
         @alternar-menu="menuAbierto = !menuAbierto"
       />

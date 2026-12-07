@@ -6,7 +6,7 @@ Los demás sistemas del hotel (RES, VST, VGS, SRE, SPA, GEE, GJA y CIO) le enví
 
 ## Cómo funciona
 
-El servicio expone un endpoint de negocio para transacciones, dos rutas de consulta para la bitácora y una de salud:
+El servicio expone un endpoint de negocio para transacciones y varias rutas de consulta de solo lectura:
 
 - `POST /api/transacciones`: el cuerpo es la solicitud de transferencia, **SolTransf (8)**, y la respuesta es el comprobante, **EdoTransf (9)**.
   - El tipo de operación sale de `cuenta_destino`:
@@ -16,9 +16,12 @@ El servicio expone un endpoint de negocio para transacciones, dos rutas de consu
   - Si llega de nuevo un `folio_solicitud` que ya se procesó, se devuelve el comprobante original y no se vuelve a procesar.
 - `GET /api/transacciones`: consulta paginada y filtrada (`q`, `estatus`, `codigo_rechazo`, `tipo_operacion`, `sistema_solicitante`, `desde`, `hasta`, `limite`, `desplazamiento`) para la bitácora de transacciones (**IG 6.1**). `desde` y `hasta` son fechas `AAAA-MM-DD` e incluyen el día completo; si `desde` es posterior a `hasta`, responde 422.
 - `GET /api/transacciones/{folio_operacion}`: detalle completo con `titular_origen`, `motivo_rechazo`, `fecha_hora_solicitud` y los movimientos generados.
+- `GET /api/resumen`: totales, actividad por sistema, rechazos por código, por tipo y por día para el panel de integración (**IG 6.2**). Acepta `desde` y `hasta`.
+- `GET /api/cuentas`: cuentas con su saldo actual (`q`, `sistema`, `tipo_cliente`, `estatus`, `limite`, `desplazamiento`) para **IG 6.3**. Nunca incluye el RFC ni el correo.
+- `GET /api/cuentas/{numero_cuenta}` y `GET /api/cuentas/{numero_cuenta}/movimientos`: detalle de la cuenta y estado de cuenta del periodo (saldo inicial, abonos, cargos, saldo final y movimientos) para **IG 6.4**. Las cuentas de la docente no se exponen y responden 404.
 - `GET /api/salud`: responde 200 si la base de datos contesta y 503 si no.
 
-Las tres consultas responden con `Cache-Control: no-store`.
+Todas las consultas responden con `Cache-Control: no-store`.
 
 En `POST /api/transacciones`, toda solicitud que se pueda leer como JSON responde **200**, ya sea aprobada o rechazada. Si se rechaza, el comprobante trae uno de estos códigos:
 
@@ -51,6 +54,8 @@ docker compose run --rm migraciones python -m app.semilla
 Después abre:
 
 - http://localhost:8080/ — Bitácora de transacciones (**IG 6.1**, solo lectura, con exportación CSV/PDF y formatos oficiales **FR06-03** / **FR06-04**).
+- http://localhost:8080/panel — Panel de integración (**IG 6.2**).
+- http://localhost:8080/cuentas — Cuentas y saldos (**IG 6.3**); cada cuenta abre su estado de cuenta (**IG 6.4**) con exportación CSV/PDF.
 - http://localhost:8080/guia/ — Guía de integración.
 - http://localhost:8080/docs — Contrato OpenAPI interactivo.
 
@@ -90,7 +95,7 @@ La semilla crea 33 cuentas:
   - una cuenta de cliente con fondos;
   - otra cuenta de cliente con saldo bajo, para probar R03.
 - Una cuenta inactiva, `3514126810`, para probar R01 y R02.
-- Cinco cuentas de la docente (dos clientes con RFC ficticio), que no se publican en la guía.
+- Cinco cuentas de la docente (dos clientes con RFC ficticio), que no se publican en la guía ni aparecen en las consultas de cuentas.
 
 Las dos cuentas de cliente de cada sistema están a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `backend/app/semilla.py`.
 
@@ -131,7 +136,7 @@ Para construir la guía de integración desde la raíz:
 uv run --project backend --group docs mkdocs build --strict
 ```
 
-### Frontend (Bitácora IG 6.1)
+### Frontend (IG 6.1–6.4)
 
 Requisitos: Node 24+ y `pnpm` 12.18.0. Con el stack local levantado (`docker compose up -d`), `vite` reenvía `/api/*`, `/docs`, `/redoc` y `/openapi.json` a `http://localhost:${PUERTO_LOCAL:-8080}`.
 
@@ -150,17 +155,17 @@ backend/
     api/           endpoints HTTP
     servicios/     reglas R01–R06 y flujo de la transacción
     repositorios/  acceso a cuentas y transacciones
-    esquemas.py    SolTransf, EdoTransf, consulta de bitácora y Error
+    esquemas.py    SolTransf, EdoTransf, consultas de bitácora, resumen y cuentas, y Error
     semilla.py     cuentas de prueba
   alembic/         migraciones
   tests/           pruebas unitarias y de integración
 frontend/
   src/
     api/           cliente HTTP tipado
-    components/    layout Concierge, tabla, filtros y formatos FR06-03/FR06-04
-    composables/   tema claro/oscuro y consulta paginada de transacciones
-    lib/           formateo MXN/Hermosillo, exportación CSV y PDF vectorial
-    pages/         Bitácora de transacciones (IG 6.1)
+    components/    layout Concierge, bitácora, panel, cuentas y formatos FR06-03/FR06-04
+    composables/   tema claro/oscuro y consultas de cada vista
+    lib/           formateo MXN/Hermosillo, series, exportación CSV y PDF vectorial
+    pages/         Bitácora (IG 6.1), Panel (IG 6.2), Cuentas (IG 6.3) y Estado de cuenta (IG 6.4)
   tests/           pruebas unitarias en Vitest
 guia/              documentación de integración (MkDocs)
 nginx/             configuración local y de producción (SPA + API)
@@ -175,4 +180,4 @@ Cada merge a `main` se despliega solo: el CI corre las pruebas y, si pasan, un w
 
 - **Fase 1:** el servicio de la API. Terminada.
 - **Fase 2:** CI/CD, producción y pruebas de interconectividad. Terminada; falta la revisión de la docente.
-- **Fase 3:** consulta de transacciones, bitácora y autenticación, junto con los demás equipos.
+- **Fase 3:** junto con los demás equipos. Ya están la bitácora, el panel de integración, las cuentas y el estado de cuenta; falta la autenticación.

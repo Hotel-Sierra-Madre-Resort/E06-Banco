@@ -22,13 +22,14 @@ esperar() {
 # al volver a un commit que no conoce el esquema actual), no se toca lo que está corriendo.
 $COMPOSE build
 $COMPOSE run --rm migraciones
+# La semilla va antes que la API nueva: es la que oculta cuentas que una columna nueva
+# dejaría visibles por defecto, y si falla, sigue atendiendo la versión anterior.
+$COMPOSE run --rm migraciones python -m app.semilla
 
 $COMPOSE up -d --remove-orphans
 # nginx monta archivos sueltos: después de un checkout, solo un contenedor nuevo ve los nuevos.
 $COMPOSE up -d --no-deps --force-recreate nginx
 
 esperar "$URL_INTERNA"
-$COMPOSE run --rm migraciones python -m app.semilla
-
 esperar "$URL_PUBLICA"
 echo "Desplegado $(git rev-parse --short HEAD)"

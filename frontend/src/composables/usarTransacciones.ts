@@ -11,17 +11,19 @@ import {
   type TipoOperacion,
 } from "@/api/transacciones";
 import {
-  MAX_DESPLAZAMIENTO,
   claveConsultaListado,
   construirQueryDesdeEstado,
   crearFiltrosVacios,
-  fechaIsoValida,
   leerEstadoDesdeQuery,
-  serializarQueryCanonica,
   type EstadoBitacoraUrl,
   type EstadoFiltrosBitacora,
-  type TamanoPagina,
 } from "@/lib/queryBitacora";
+import {
+  MAX_DESPLAZAMIENTO,
+  fechaIsoValida,
+  serializarQueryCanonica,
+  type TamanoPagina,
+} from "@/lib/queryUrl";
 
 export const INTERVALO_AUTO_REFRESCO_MS = 15_000;
 const DEBOUNCE_BUSQUEDA_MS = 300;

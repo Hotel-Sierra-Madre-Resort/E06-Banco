@@ -1,17 +1,19 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 import simplejson
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, WithJsonSchema, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
 
 from app.dominio import (
     PATRON_FOLIO_OPERACION,
     ZONA_HORARIA,
     CodigoRechazo,
     Estatus,
+    EstatusCuenta,
     SistemaSolicitante,
+    TipoCliente,
     TipoMovimiento,
     TipoOperacion,
 )
@@ -21,7 +23,16 @@ from app.servicios.reglas import PATRON_CUENTA, PATRON_FOLIO
 NumeroCuenta = Annotated[
     str, Field(pattern=f"^{PATRON_CUENTA.pattern}$", min_length=10, max_length=10)
 ]
-FechaHora = Annotated[datetime, WithJsonSchema({"type": "string", "format": "date-time"})]
+FechaHora = Annotated[
+    datetime,
+    PlainSerializer(lambda v: v.isoformat(), return_type=str),
+    WithJsonSchema({"type": "string", "format": "date-time"}),
+]
+FechaCalendario = Annotated[
+    date,
+    PlainSerializer(lambda v: v.isoformat(), return_type=str),
+    WithJsonSchema({"type": "string", "format": "date"}),
+]
 ImporteJSON = Annotated[Decimal, WithJsonSchema({"type": "number", "format": "double"})]
 
 
@@ -122,10 +133,6 @@ class EdoTransf(BaseModel):
     estatus: Estatus
     codigo_rechazo: CodigoRechazo | None
 
-    @field_serializer("fecha_hora")
-    def en_iso_8601(self, fecha_hora: datetime) -> str:
-        return fecha_hora.isoformat()
-
     @classmethod
     def desde_transaccion(cls, transaccion: Transaccion) -> EdoTransf:
         return cls(**campos_comprobante(transaccion))
@@ -173,10 +180,6 @@ class DetalleTransaccion(ResumenTransaccion):
     fecha_hora_solicitud: FechaHora | None
     movimientos: list[DetalleMovimiento]
 
-    @field_serializer("fecha_hora_solicitud")
-    def solicitud_en_iso_8601(self, fecha_hora: datetime | None) -> str | None:
-        return fecha_hora.isoformat() if fecha_hora is not None else None
-
     @classmethod
     def desde_detalle(
         cls,
@@ -204,6 +207,124 @@ class DetalleTransaccion(ResumenTransaccion):
 class EstadoSalud(BaseModel):
     estatus: Literal["ok"]
     base_de_datos: Literal["ok"]
+
+
+class TotalesResumen(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    total: int
+    aprobadas: int
+    rechazadas: int
+    importe_aprobado: ImporteJSON
+    ultima_actividad: FechaHora | None
+
+
+class ResumenPorSistema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    sistema_solicitante: SistemaSolicitante | None
+    total: int
+    aprobadas: int
+    rechazadas: int
+    importe_aprobado: ImporteJSON
+    codigo_rechazo_frecuente: CodigoRechazo | None
+    ultima_actividad: FechaHora | None
+
+
+class ResumenPorCodigo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    codigo_rechazo: CodigoRechazo
+    motivo: str
+    total: int
+
+
+class ResumenPorTipo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    tipo_operacion: TipoOperacion
+    total: int
+    aprobadas: int
+
+
+class ActividadDiaria(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    fecha: FechaCalendario
+    aprobadas: int
+    rechazadas: int
+
+
+class ResumenOperacion(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    desde: FechaCalendario | None
+    hasta: FechaCalendario | None
+    totales: TotalesResumen
+    por_sistema: list[ResumenPorSistema]
+    por_codigo: list[ResumenPorCodigo]
+    por_tipo: list[ResumenPorTipo]
+    por_dia: list[ActividadDiaria]
+
+
+class ResumenCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    numero_cuenta: NumeroCuenta
+    titular: str
+    tipo_cliente: TipoCliente
+    estatus: EstatusCuenta
+    saldo: ImporteJSON
+    fecha_apertura: FechaCalendario
+    sistema: SistemaSolicitante | None
+    ultimo_movimiento: FechaHora | None
+
+
+class ListadoCuentas(BaseModel):
+    total: int
+    limite: int
+    desplazamiento: int
+    cuentas: list[ResumenCuenta]
+
+
+class DetalleCuenta(ResumenCuenta):
+    transacciones_rechazadas: int
+
+
+class PeriodoEstadoCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    desde: FechaCalendario | None
+    hasta: FechaCalendario | None
+    saldo_inicial: ImporteJSON
+    abonos: ImporteJSON
+    cargos: ImporteJSON
+    saldo_final: ImporteJSON
+
+
+class MovimientoCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    folio_operacion: str = Field(pattern=PATRON_FOLIO_OPERACION)
+    fecha_hora: FechaHora
+    tipo_movimiento: TipoMovimiento
+    tipo_operacion: TipoOperacion
+    importe: ImporteJSON
+    saldo_resultante: ImporteJSON
+    contraparte: NumeroCuenta | None
+    sistema_solicitante: SistemaSolicitante | None
+    concepto: str | None
+
+
+class EstadoCuenta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    numero_cuenta: NumeroCuenta
+    periodo: PeriodoEstadoCuenta
+    total: int
+    limite: int
+    desplazamiento: int
+    movimientos: list[MovimientoCuenta]
 
 
 class Error(BaseModel):

@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { Menu, Moon, Sun } from "lucide-vue-next";
+import { RouterLink } from "vue-router";
 
 import { usarTema } from "@/composables/usarTema";
 
+export interface Miga {
+  etiqueta: string;
+  to?: string;
+}
+
 defineProps<{
-  titulo: string;
+  migas: readonly Miga[];
   menuAbierto: boolean;
 }>();
 
@@ -38,8 +44,17 @@ const { esOscuro, alternarTema } = usarTema();
           <span class="h-1.5 w-1.5 rounded-full bg-module" aria-hidden="true" />
           <span>Banco</span>
         </span>
-        <span class="text-muted-foreground" aria-hidden="true">/</span>
-        <span class="font-medium text-foreground">{{ titulo }}</span>
+        <template v-for="(miga, indice) in migas" :key="`${indice}-${miga.etiqueta}`">
+          <span class="text-muted-foreground" aria-hidden="true">/</span>
+          <RouterLink
+            v-if="miga.to"
+            :to="miga.to"
+            class="text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {{ miga.etiqueta }}
+          </RouterLink>
+          <span v-else class="font-medium text-foreground cifra-tabular">{{ miga.etiqueta }}</span>
+        </template>
       </nav>
     </div>
 

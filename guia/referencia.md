@@ -7,8 +7,15 @@
 | Procesar transacción | `POST https://banco-smr.kodicx.dev/api/transacciones` |
 | Listar transacciones | `GET https://banco-smr.kodicx.dev/api/transacciones` |
 | Detalle de transacción | `GET https://banco-smr.kodicx.dev/api/transacciones/{folio_operacion}` |
+| Resumen de operación | `GET https://banco-smr.kodicx.dev/api/resumen` |
+| Listar cuentas | `GET https://banco-smr.kodicx.dev/api/cuentas` |
+| Detalle de cuenta | `GET https://banco-smr.kodicx.dev/api/cuentas/{numero_cuenta}` |
+| Movimientos de cuenta | `GET https://banco-smr.kodicx.dev/api/cuentas/{numero_cuenta}/movimientos` |
 | Estado del servicio | `GET https://banco-smr.kodicx.dev/api/salud` |
 | Bitácora web (IG 6.1) | [`https://banco-smr.kodicx.dev/`](https://banco-smr.kodicx.dev/) |
+| Panel de integración (IG 6.2) | [`https://banco-smr.kodicx.dev/panel`](https://banco-smr.kodicx.dev/panel) |
+| Cuentas y saldos (IG 6.3) | [`https://banco-smr.kodicx.dev/cuentas`](https://banco-smr.kodicx.dev/cuentas) |
+| Estado de cuenta (IG 6.4) | `https://banco-smr.kodicx.dev/cuentas/{numero_cuenta}` |
 | Contrato interactivo (Swagger) | [`/docs`](https://banco-smr.kodicx.dev/docs) |
 | Contrato en OpenAPI (JSON) | [`/openapi.json`](https://banco-smr.kodicx.dev/openapi.json) |
 | Colección de Postman | [Pruebas de interconectividad](pruebas.md#coleccion-de-postman) |

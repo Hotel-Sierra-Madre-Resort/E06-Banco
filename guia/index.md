@@ -10,8 +10,8 @@ Esta guía es para los equipos que integran su sistema con el Banco: RES, VST, V
 |---|---|
 | URL base | `https://banco-smr.kodicx.dev` |
 | Endpoint de cobro | `POST /api/transacciones` |
-| Endpoints de consulta | `GET /api/transacciones`, `GET /api/transacciones/{folio_operacion}`, `GET /api/salud` |
-| Bitácora web (solo lectura) | [`/`](https://banco-smr.kodicx.dev/) |
+| Endpoints de consulta | `GET /api/transacciones`, `GET /api/resumen`, `GET /api/cuentas` y `GET /api/salud` ([todos](consulta.md)) |
+| Vistas web (solo lectura) | [Bitácora](https://banco-smr.kodicx.dev/), [Panel](https://banco-smr.kodicx.dev/panel) y [Cuentas](https://banco-smr.kodicx.dev/cuentas) |
 | Formato | JSON (`Content-Type: application/json`) |
 | Autenticación | Ninguna por ahora |
 | Contrato (Swagger) | [`/docs`](https://banco-smr.kodicx.dev/docs) |
@@ -39,4 +39,4 @@ No hay que consultar después ni esperar un callback: lo que te responde es el r
 - Si quieres ver una respuesta ya, ve al [Inicio rápido](inicio-rapido.md).
 - Busca las cuentas de tu equipo en [Cuentas por equipo](cuentas/por-equipo.md).
 - Antes de programar la integración, lee [La solicitud](transaccion/solicitud.md) y [Folios, idempotencia y reintentos](folios.md). Ahí están casi todos los errores que vas a encontrar.
-- Para revisar tus transacciones de prueba en vivo o conciliar folios, entra a [Consulta y bitácora](consulta.md).
+- Para revisar tus transacciones de prueba en vivo, ver el saldo de tus cuentas o conciliar folios, entra a [Consulta y bitácora](consulta.md).

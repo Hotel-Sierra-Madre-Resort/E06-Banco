@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { MovimientoCuenta, ResumenCuenta } from "@/api/cuentas";
 import type { ResumenTransaccion } from "@/api/transacciones";
 import {
   copiarAlPortapapeles,
   descargadorCsv,
+  descargarCsvCuentas,
+  descargarCsvEstadoCuenta,
   descargarCsvTransacciones,
+  generarCsvCuentas,
+  generarCsvEstadoCuenta,
   generarCsvTransacciones,
 } from "@/lib/csv";
 
@@ -264,5 +269,79 @@ describe("utilidades CSV", () => {
     expect(archivo).toBe("bitacora_transacciones_2026-11-30.csv");
     expect(contenido?.startsWith("\uFEFF")).toBe(true);
     expect(contenido).toContain("OP-2026-000101");
+  });
+
+  it("genera y descarga CSV de cuentas con BOM UTF-8 y protección anti-fórmulas", () => {
+    const guardarSpy = vi.spyOn(descargadorCsv, "guardar").mockImplementation(() => {});
+    const cuentas: ResumenCuenta[] = [
+      {
+        numero_cuenta: "6620318475",
+        titular: "=Titular Peligroso",
+        tipo_cliente: "GENERAL",
+        estatus: "ACTIVA",
+        saldo: 36869.5,
+        fecha_apertura: "2026-01-01",
+        sistema: "RES",
+        ultimo_movimiento: "2026-12-03T16:49:36-07:00",
+      },
+      {
+        numero_cuenta: "3514126810",
+        titular: "Mariana Salcido Ruiz",
+        tipo_cliente: "GENERAL",
+        estatus: "INACTIVA",
+        saldo: 5000,
+        fecha_apertura: "2026-01-01",
+        sistema: null,
+        ultimo_movimiento: null,
+      },
+    ];
+
+    const csv = generarCsvCuentas(cuentas);
+    const lineas = csv.split("\r\n");
+    expect(lineas[0]).toBe(
+      "Número de cuenta,Titular,Tipo,Sistema,Estatus,Saldo,Fecha de apertura,Último movimiento",
+    );
+    expect(lineas[1]).toBe(
+      "6620318475,'=Titular Peligroso,GENERAL,RES,ACTIVA,36869.50,2026-01-01,2026-12-03T16:49:36-07:00",
+    );
+    expect(lineas[2]).toBe("3514126810,Mariana Salcido Ruiz,GENERAL,Común,INACTIVA,5000.00,2026-01-01,");
+
+    const archivo = descargarCsvCuentas(cuentas, new Date("2026-12-05T18:00:00-07:00"));
+    expect(archivo).toBe("cuentas_2026-12-05.csv");
+    expect(guardarSpy.mock.calls[0]?.[0]?.startsWith("\uFEFF")).toBe(true);
+  });
+
+  it("genera y descarga CSV de estado de cuenta con BOM UTF-8 y protección anti-fórmulas", () => {
+    const guardarSpy = vi.spyOn(descargadorCsv, "guardar").mockImplementation(() => {});
+    const movimientos: MovimientoCuenta[] = [
+      {
+        folio_operacion: "OP-2026-000148",
+        fecha_hora: "2026-12-03T16:49:36-07:00",
+        tipo_movimiento: "RETIRO",
+        tipo_operacion: "TRANSFERENCIA",
+        importe: 1850,
+        saldo_resultante: 36869.5,
+        contraparte: "2047391856",
+        sistema_solicitante: "RES",
+        concepto: "+SUM(1)",
+      },
+    ];
+
+    const csv = generarCsvEstadoCuenta(movimientos);
+    const lineas = csv.split("\r\n");
+    expect(lineas[0]).toBe(
+      "Fecha y hora,Folio,Operación,Concepto,Contraparte,Sistema,Cargo,Abono,Saldo resultante",
+    );
+    expect(lineas[1]).toBe(
+      "2026-12-03T16:49:36-07:00,OP-2026-000148,TRANSFERENCIA,'+SUM(1),2047391856,RES,1850.00,,36869.50",
+    );
+
+    const archivo = descargarCsvEstadoCuenta(
+      "6620318475",
+      movimientos,
+      new Date("2026-12-05T18:00:00-07:00"),
+    );
+    expect(archivo).toBe("estado_cuenta_6620318475_2026-12-05.csv");
+    expect(guardarSpy.mock.calls[0]?.[0]?.startsWith("\uFEFF")).toBe(true);
   });
 });

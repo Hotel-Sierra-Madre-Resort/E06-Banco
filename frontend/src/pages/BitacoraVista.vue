@@ -1,21 +1,16 @@
 <script setup lang="ts">
-import { Check, Copy, Download, FileDown, Lock, RefreshCw } from "lucide-vue-next";
+import { Check, Copy, Download, FileDown, RefreshCw } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 
 import FiltrosBitacora from "@/components/bitacora/FiltrosBitacora.vue";
 import ModalComprobante from "@/components/bitacora/ModalComprobante.vue";
 import TablaTransacciones from "@/components/bitacora/TablaTransacciones.vue";
+import InsigniasVista from "@/components/layout/InsigniasVista.vue";
 import { usarPortapapeles } from "@/composables/usarPortapapeles";
-import { usarSalud, type EstadoSaludServicio } from "@/composables/usarSalud";
+import { usarSalud } from "@/composables/usarSalud";
 import { INTERVALO_AUTO_REFRESCO_MS, usarTransacciones } from "@/composables/usarTransacciones";
 import { descargarCsvTransacciones, generarCsvTransacciones } from "@/lib/csv";
 import { formatearHoraActualizacion } from "@/lib/formato";
-
-const ESTADOS_SALUD: Record<EstadoSaludServicio, { etiqueta: string; clasePunto: string }> = {
-  en_linea: { etiqueta: "En línea", clasePunto: "bg-success" },
-  degradado: { etiqueta: "Sin conexión", clasePunto: "bg-destructive" },
-  verificando: { etiqueta: "Verificando…", clasePunto: "bg-muted-foreground animate-pulse" },
-};
 
 const { estadoSalud, verificarSalud } = usarSalud();
 
@@ -56,7 +51,6 @@ const { copiado: csvCopiado, copiar: copiarCsv } = usarPortapapeles(2000);
 const errorExportacion = ref<string | null>(null);
 let disparadorPrevio: HTMLElement | null = null;
 
-const indicadorSalud = computed(() => ESTADOS_SALUD[estadoSalud.value]);
 const etiquetaAutoRefresco = `Auto ${INTERVALO_AUTO_REFRESCO_MS / 1000}s`;
 const avisoExportacion = computed(
   () => errorExportacion.value ?? (csvCopiado.value ? "CSV copiado al portapapeles" : ""),
@@ -135,27 +129,7 @@ async function manejarCerrarModal(): Promise<void> {
 <template>
   <section class="space-y-5">
     <header class="space-y-1.5">
-      <div class="flex flex-wrap items-center gap-2">
-        <div
-          class="inline-flex items-center gap-1.5 rounded-sm border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
-        >
-          <Lock class="h-3 w-3" aria-hidden="true" />
-          <span>Solo lectura</span>
-        </div>
-
-        <div
-          data-testid="estado-salud"
-          role="status"
-          class="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground"
-        >
-          <span
-            :class="['h-2 w-2 rounded-full', indicadorSalud.clasePunto]"
-            aria-hidden="true"
-          />
-          <span class="sr-only">Estado del servicio:</span>
-          <span>{{ indicadorSalud.etiqueta }}</span>
-        </div>
-      </div>
+      <InsigniasVista :estado-salud="estadoSalud" />
 
       <h1 class="text-2xl leading-8 font-semibold tracking-[-0.02em] text-foreground">
         Transacciones
