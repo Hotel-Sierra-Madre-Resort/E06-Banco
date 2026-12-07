@@ -1,19 +1,20 @@
-from dataclasses import dataclass
-from datetime import date, datetime
-from decimal import Decimal
+from dataclasses import asdict, dataclass
+from datetime import date
+from typing import Any
 
-from sqlalchemy import ColumnElement, Select, case, func, or_, select
+from sqlalchemy import ColumnElement, Row, Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import OrigenTransaccion, TipoMovimiento, TipoOperacion
 from app.modelos import Cliente, Cuenta, Movimiento, Transaccion
 from app.repositorios.consultas import (
-    con_zona_hermosillo,
+    COLUMNAS_MOVIMIENTO,
+    MovimientoCuentaDatos,
     condiciones_rango_fecha,
     escapar_like,
     iniciar_lectura_consistente,
+    movimiento_desde_fila,
 )
-from app.repositorios.cuentas import contraparte_de, cuantizar
 
 
 @dataclass(frozen=True)
@@ -28,18 +29,9 @@ class FiltrosMovimientos:
 
 
 @dataclass(frozen=True)
-class MovimientoLibroDatos:
-    folio_operacion: str
-    fecha_hora: datetime | None
+class MovimientoLibroDatos(MovimientoCuentaDatos):
     numero_cuenta: str
     titular: str
-    tipo_movimiento: TipoMovimiento
-    tipo_operacion: TipoOperacion
-    importe: Decimal
-    saldo_resultante: Decimal
-    contraparte: str | None
-    sistema_solicitante: OrigenTransaccion | None
-    concepto: str | None
 
 
 def condiciones_filtro(filtros: FiltrosMovimientos) -> list[ColumnElement[bool]]:
@@ -99,18 +91,7 @@ class RepositorioMovimientos:
             await self.sesion.execute(
                 con_cuenta_y_transaccion(
                     select(
-                        Movimiento.folio_operacion,
-                        Transaccion.fecha_hora,
-                        Movimiento.numero_cuenta,
-                        Cliente.nombre,
-                        Movimiento.tipo_movimiento,
-                        Transaccion.tipo_operacion,
-                        Movimiento.importe,
-                        Movimiento.saldo_resultante,
-                        Transaccion.cuenta_origen,
-                        Transaccion.cuenta_destino,
-                        Transaccion.sistema_solicitante,
-                        Transaccion.concepto,
+                        *COLUMNAS_MOVIMIENTO, Movimiento.numero_cuenta, Cliente.nombre
                     ).select_from(Movimiento)
                 )
                 .where(*condiciones)
@@ -127,24 +108,8 @@ class RepositorioMovimientos:
         return [self._armar(fila) for fila in filas], total_entero
 
     @staticmethod
-    def _armar(fila) -> MovimientoLibroDatos:
-        tipo_operacion = TipoOperacion(fila.tipo_operacion)
+    def _armar(fila: Row[Any]) -> MovimientoLibroDatos:
+        movimiento = movimiento_desde_fila(fila, fila.numero_cuenta)
         return MovimientoLibroDatos(
-            folio_operacion=fila.folio_operacion,
-            fecha_hora=con_zona_hermosillo(fila.fecha_hora),
-            numero_cuenta=fila.numero_cuenta,
-            titular=fila.nombre,
-            tipo_movimiento=TipoMovimiento(fila.tipo_movimiento),
-            tipo_operacion=tipo_operacion,
-            importe=cuantizar(fila.importe),
-            saldo_resultante=cuantizar(fila.saldo_resultante),
-            contraparte=contraparte_de(
-                fila.numero_cuenta, tipo_operacion, fila.cuenta_origen, fila.cuenta_destino
-            ),
-            sistema_solicitante=(
-                OrigenTransaccion(fila.sistema_solicitante)
-                if fila.sistema_solicitante is not None
-                else None
-            ),
-            concepto=fila.concepto,
+            **asdict(movimiento), numero_cuenta=fila.numero_cuenta, titular=fila.nombre
         )

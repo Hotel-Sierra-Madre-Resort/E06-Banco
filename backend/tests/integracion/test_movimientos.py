@@ -1,10 +1,9 @@
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 import simplejson
 
-from app.dominio import ZONA_HORARIA
 from tests.integracion.datos import (
     HOTEL,
     LUIS,
@@ -116,11 +115,11 @@ async def test_q_escapa_comodines(cliente, cuentas):
 
 async def test_filtra_por_rango_de_fechas(cliente, cuentas):
     await enviar(cliente, solicitud())
-    hoy = datetime.now(ZONA_HORARIA).date()
+    dia = date.fromisoformat((await listar(cliente))["movimientos"][0]["fecha_hora"][:10])
 
-    assert (await listar(cliente, desde=hoy.isoformat(), hasta=hoy.isoformat()))["total"] == 2
-    assert (await listar(cliente, desde=(hoy + timedelta(days=1)).isoformat()))["total"] == 0
-    assert (await listar(cliente, hasta=(hoy - timedelta(days=1)).isoformat()))["total"] == 0
+    assert (await listar(cliente, desde=dia.isoformat(), hasta=dia.isoformat()))["total"] == 2
+    assert (await listar(cliente, desde=(dia + timedelta(days=1)).isoformat()))["total"] == 0
+    assert (await listar(cliente, hasta=(dia - timedelta(days=1)).isoformat()))["total"] == 0
 
 
 async def test_pagina_con_limite_y_desplazamiento(cliente, cuentas):

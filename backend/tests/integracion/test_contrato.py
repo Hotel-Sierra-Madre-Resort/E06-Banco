@@ -263,8 +263,8 @@ def test_soltransf_solo_admite_los_ocho_sistemas_y_las_consultas_tambien_al_banc
         for parametro in operacion(documento, "/api/transacciones", "get")["parameters"]
         if parametro["name"] == "sistema_solicitante"
     )
-    enum_del_filtro = documento["components"]["schemas"]["OrigenTransaccion"]["enum"]
+    (referencia,) = [opcion["$ref"] for opcion in filtro["schema"]["anyOf"] if "$ref" in opcion]
+    enum_del_filtro = documento["components"]["schemas"][referencia.rsplit("/", 1)[1]]["enum"]
 
     assert cuerpo["properties"]["sistema_solicitante"]["enum"] == ocho
-    assert "OrigenTransaccion" in str(filtro["schema"])
     assert enum_del_filtro == [*ocho, "BCO"]
