@@ -78,6 +78,27 @@ export function usarEstadoCuenta() {
     void router.replace({ query: nueva as LocationQueryRaw });
   }
 
+  function consultar(): void {
+    sincronizarUrl();
+    void cargar();
+  }
+
+  function vaciarDatos(): void {
+    cuenta.value = null;
+    periodo.value = null;
+    movimientos.value = [];
+    total.value = 0;
+  }
+
+  function aplicarEstadoUrl(estado: EstadoCuentaDetalleUrl): void {
+    desde.value = estado.desde;
+    hasta.value = estado.hasta;
+    todo.value = estado.todo;
+    limite.value = estado.limite;
+    desplazamiento.value = estado.desplazamiento;
+    folioUrl.value = estado.folio;
+  }
+
   async function cargar(): Promise<void> {
     const numero = numeroCuenta.value;
     if (!numero) return;
@@ -120,10 +141,7 @@ export function usarEstadoCuenta() {
       if (controladorActivo !== controlador) return;
       if (causa instanceof ErrorServicio && causa.estadoHttp === 404) {
         noEncontrada.value = true;
-        cuenta.value = null;
-        periodo.value = null;
-        movimientos.value = [];
-        total.value = 0;
+        vaciarDatos();
         return;
       }
       error.value =
@@ -149,8 +167,7 @@ export function usarEstadoCuenta() {
       desde.value = rango.desde;
       hasta.value = rango.hasta;
     }
-    sincronizarUrl();
-    void cargar();
+    consultar();
   }
 
   function actualizarDesde(valor: string): void {
@@ -161,8 +178,7 @@ export function usarEstadoCuenta() {
       hasta.value = "";
     }
     desplazamiento.value = 0;
-    sincronizarUrl();
-    void cargar();
+    consultar();
   }
 
   function actualizarHasta(valor: string): void {
@@ -173,29 +189,25 @@ export function usarEstadoCuenta() {
     todo.value = !desde.value && !limpio;
     hasta.value = limpio;
     desplazamiento.value = 0;
-    sincronizarUrl();
-    void cargar();
+    consultar();
   }
 
   function actualizarLimite(nuevoLimite: TamanoPagina): void {
     limite.value = nuevoLimite;
     desplazamiento.value = 0;
-    sincronizarUrl();
-    void cargar();
+    consultar();
   }
 
   function irPaginaAnterior(): void {
     if (!hayPaginaAnterior.value) return;
     desplazamiento.value = Math.max(0, desplazamientoAplicado.value - limiteAplicado.value);
-    sincronizarUrl();
-    void cargar();
+    consultar();
   }
 
   function irPaginaSiguiente(): void {
     if (!hayPaginaSiguiente.value) return;
     desplazamiento.value = desplazamientoAplicado.value + limiteAplicado.value;
-    sincronizarUrl();
-    void cargar();
+    consultar();
   }
 
   function seleccionarFolioUrl(folio: string | null): void {
@@ -208,30 +220,18 @@ export function usarEstadoCuenta() {
     ([nuevoNumero, nuevaQuery], [anteriorNumero]) => {
       const estado = leerEstadoCuentaDesdeQuery(nuevaQuery);
       if (nuevoNumero !== anteriorNumero) {
-        cuenta.value = null;
-        periodo.value = null;
-        movimientos.value = [];
-        total.value = 0;
+        vaciarDatos();
         error.value = null;
         noEncontrada.value = false;
-        desde.value = estado.desde;
-        hasta.value = estado.hasta;
-        todo.value = estado.todo;
-        limite.value = estado.limite;
+        aplicarEstadoUrl(estado);
         limiteAplicado.value = estado.limite;
-        desplazamiento.value = estado.desplazamiento;
         desplazamientoAplicado.value = estado.desplazamiento;
-        folioUrl.value = estado.folio;
         void cargar();
         return;
       }
       folioUrl.value = estado.folio;
       if (claveConsultaEstadoCuenta(estado) === claveConsultaEstadoCuenta(estadoActual())) return;
-      desde.value = estado.desde;
-      hasta.value = estado.hasta;
-      todo.value = estado.todo;
-      limite.value = estado.limite;
-      desplazamiento.value = estado.desplazamiento;
+      aplicarEstadoUrl(estado);
       void cargar();
     },
   );

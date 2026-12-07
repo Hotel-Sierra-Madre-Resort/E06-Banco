@@ -134,12 +134,7 @@ export function usarCuentas() {
   function actualizarBusqueda(valor: string): void {
     filtros.q = valor.replace(/\0/g, "").slice(0, 120);
     cancelarBusquedaPendiente();
-    temporizadorBusqueda = setTimeout(() => {
-      temporizadorBusqueda = null;
-      desplazamiento.value = 0;
-      sincronizarUrl();
-      void cargar();
-    }, DEBOUNCE_BUSQUEDA_MS);
+    temporizadorBusqueda = setTimeout(aplicarCambioInmediato, DEBOUNCE_BUSQUEDA_MS);
   }
 
   function actualizarSistema(valor: SistemaSolicitante | ""): void {
@@ -163,11 +158,8 @@ export function usarCuentas() {
   }
 
   function limpiarFiltros(): void {
-    cancelarBusquedaPendiente();
     Object.assign(filtros, crearFiltrosCuentasVacios());
-    desplazamiento.value = 0;
-    sincronizarUrl();
-    void cargar();
+    aplicarCambioInmediato();
   }
 
   function irPaginaAnterior(): void {
