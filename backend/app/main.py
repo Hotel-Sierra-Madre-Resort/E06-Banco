@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import ajustes, cuentas, resumen, salud, transacciones
+from app.api import ajustes, cuentas, movimientos, resumen, salud, transacciones
 from app.api.autorizacion import registrar_rechazos_de_ventanilla
 from app.bd import crear_fabrica_sesiones, crear_motor
 from app.configuracion import Configuracion, obtener_configuracion
@@ -63,5 +63,6 @@ def crear_app(configuracion: Configuracion | None = None) -> FastAPI:
     app.include_router(resumen.router)
     app.include_router(cuentas.router)
     app.include_router(transacciones.router)
+    app.include_router(movimientos.router)
     app.include_router(ajustes.router)
     return app

@@ -16,6 +16,7 @@ RUTA_CUENTAS = "/api/cuentas"
 RUTA_DETALLE_CUENTA = f"{RUTA_CUENTAS}/{{numero_cuenta}}"
 RUTA_MOVIMIENTOS_CUENTA = f"{RUTA_CUENTAS}/{{numero_cuenta}}/movimientos"
 RUTA_AJUSTES = "/api/ajustes"
+RUTA_MOVIMIENTOS = "/api/movimientos"
 
 
 def operacion(documento: dict[str, Any], ruta: str = URL, metodo: str = "post") -> dict[str, Any]:
@@ -60,6 +61,10 @@ def cliente_que_valida_el_contrato(app: FastAPI) -> httpx.AsyncClient:
             esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_DETALLE, "get")
         elif metodo == "POST" and ruta == RUTA_AJUSTES and respuesta.status_code != 422:
             esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_AJUSTES, "post")
+        elif metodo == "GET" and ruta == RUTA_MOVIMIENTOS:
+            esquema = esquema_de_respuesta(
+                documento, respuesta.status_code, RUTA_MOVIMIENTOS, "get"
+            )
         elif metodo == "GET" and ruta == RUTA_SALUD:
             esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_SALUD, "get")
         elif metodo == "GET" and ruta == RUTA_RESUMEN:

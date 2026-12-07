@@ -375,6 +375,18 @@ class MovimientoCuenta(BaseModel):
     concepto: str | None
 
 
+class MovimientoLibro(MovimientoCuenta):
+    numero_cuenta: NumeroCuenta
+    titular: str
+
+
+class ListadoMovimientos(BaseModel):
+    total: int
+    limite: int
+    desplazamiento: int
+    movimientos: list[MovimientoLibro]
+
+
 class EstadoCuenta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
