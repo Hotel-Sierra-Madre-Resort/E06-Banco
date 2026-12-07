@@ -5,10 +5,9 @@ import type { SistemaSolicitante } from "@/api/transacciones";
 import { ESTATUS_CUENTA, SISTEMAS_SOLICITANTES, TIPOS_CLIENTE } from "@/lib/formato";
 import {
   LIMITE_POR_PAGINA,
-  MAX_DESPLAZAMIENTO,
-  TAMANOS_PAGINA,
   enOpciones,
-  enteroEstricto,
+  escribirPaginacion,
+  leerPaginacion,
   primerValor,
   serializarQueryCanonica,
   type TamanoPagina,
@@ -37,22 +36,9 @@ export function leerEstadoCuentasDesdeQuery(query: LocationQuery): EstadoCuentas
   const tipoCliente = enOpciones<TipoCliente>(primerValor(query.tipo_cliente), TIPOS_CLIENTE);
   const estatus = enOpciones<EstatusCuenta>(primerValor(query.estatus), ESTATUS_CUENTA);
 
-  const limiteNumero = enteroEstricto(primerValor(query.limite));
-  const limite =
-    limiteNumero !== null && (TAMANOS_PAGINA as readonly number[]).includes(limiteNumero)
-      ? (limiteNumero as TamanoPagina)
-      : LIMITE_POR_PAGINA;
-
-  const paginaNumero = enteroEstricto(primerValor(query.pagina));
-  const pagina = paginaNumero !== null && paginaNumero >= 1 ? paginaNumero : 1;
-  const desplazamientoCandidato = (pagina - 1) * limite;
-  const desplazamiento =
-    desplazamientoCandidato <= MAX_DESPLAZAMIENTO ? desplazamientoCandidato : 0;
-
   return {
     filtros: { q, sistema, tipo_cliente: tipoCliente, estatus },
-    limite,
-    desplazamiento,
+    ...leerPaginacion(query, LIMITE_POR_PAGINA),
   };
 }
 
@@ -63,10 +49,7 @@ export function construirQueryCuentas(estado: EstadoCuentasUrl): Record<string, 
   if (estado.filtros.sistema) query.sistema = estado.filtros.sistema;
   if (estado.filtros.tipo_cliente) query.tipo_cliente = estado.filtros.tipo_cliente;
   if (estado.filtros.estatus) query.estatus = estado.filtros.estatus;
-  if (estado.limite !== LIMITE_POR_PAGINA) query.limite = String(estado.limite);
-
-  const pagina = Math.floor(estado.desplazamiento / estado.limite) + 1;
-  if (pagina > 1) query.pagina = String(pagina);
+  escribirPaginacion(query, estado, LIMITE_POR_PAGINA);
   return query;
 }
 

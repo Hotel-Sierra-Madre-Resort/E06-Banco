@@ -56,7 +56,7 @@ export function enOpciones<T extends string>(valor: string, opciones: readonly T
   return (opciones as readonly string[]).includes(valor) ? (valor as T) : "";
 }
 
-export function enteroEstricto(valor: string): number | null {
+function enteroEstricto(valor: string): number | null {
   if (!ENTERO_POSITIVO_RE.test(valor)) return null;
   const numero = Number.parseInt(valor, 10);
   return Number.isSafeInteger(numero) ? numero : null;
@@ -69,6 +69,43 @@ export function fechaIsoValida(valor: string): string {
   const marca = Date.parse(`${valor}T00:00:00Z`);
   if (Number.isNaN(marca)) return "";
   return new Date(marca).toISOString().startsWith(valor) ? valor : "";
+}
+
+export function leerRangoFechas(query: LocationQuery): { desde: string; hasta: string } {
+  const desde = fechaIsoValida(primerValor(query.desde));
+  const hasta = fechaIsoValida(primerValor(query.hasta));
+  return { desde, hasta: desde && hasta && desde > hasta ? "" : hasta };
+}
+
+export function leerPaginacion(
+  query: LocationQuery,
+  limitePorDefecto: TamanoPagina,
+): { limite: TamanoPagina; desplazamiento: number } {
+  const limiteNumero = enteroEstricto(primerValor(query.limite));
+  const limite =
+    limiteNumero !== null && (TAMANOS_PAGINA as readonly number[]).includes(limiteNumero)
+      ? (limiteNumero as TamanoPagina)
+      : limitePorDefecto;
+
+  const paginaNumero = enteroEstricto(primerValor(query.pagina));
+  const pagina = paginaNumero !== null && paginaNumero >= 1 ? paginaNumero : 1;
+  const desplazamiento = (pagina - 1) * limite;
+  return { limite, desplazamiento: desplazamiento <= MAX_DESPLAZAMIENTO ? desplazamiento : 0 };
+}
+
+export function escribirPaginacion(
+  query: Record<string, string>,
+  paginacion: { limite: TamanoPagina; desplazamiento: number },
+  limitePorDefecto: TamanoPagina,
+): void {
+  if (paginacion.limite !== limitePorDefecto) query.limite = String(paginacion.limite);
+  const pagina = Math.floor(paginacion.desplazamiento / paginacion.limite) + 1;
+  if (pagina > 1) query.pagina = String(pagina);
+}
+
+export function leerFolioOperacion(query: LocationQuery): string | null {
+  const folio = primerValor(query.folio);
+  return FOLIO_OPERACION_RE.test(folio) ? folio : null;
 }
 
 export function leerEstadoDesdeQuery(query: LocationQuery): EstadoBitacoraUrl {
@@ -87,26 +124,9 @@ export function leerEstadoDesdeQuery(query: LocationQuery): EstadoBitacoraUrl {
     primerValor(query.sistema_solicitante),
     SISTEMAS_SOLICITANTES,
   );
-  const desde = fechaIsoValida(primerValor(query.desde));
-  let hasta = fechaIsoValida(primerValor(query.hasta));
-  if (desde && hasta && desde > hasta) {
-    hasta = "";
-  }
-
-  const limiteNumero = enteroEstricto(primerValor(query.limite));
-  const limite =
-    limiteNumero !== null && (TAMANOS_PAGINA as readonly number[]).includes(limiteNumero)
-      ? (limiteNumero as TamanoPagina)
-      : LIMITE_POR_PAGINA;
-
-  const paginaNumero = enteroEstricto(primerValor(query.pagina));
-  const paginaCandidata = paginaNumero !== null && paginaNumero >= 1 ? paginaNumero : 1;
-  const desplazamientoCandidato = (paginaCandidata - 1) * limite;
-  const desplazamiento =
-    desplazamientoCandidato <= MAX_DESPLAZAMIENTO ? desplazamientoCandidato : 0;
-
-  const folioBruto = primerValor(query.folio);
-  const folio = FOLIO_OPERACION_RE.test(folioBruto) ? folioBruto : null;
+  const { desde, hasta } = leerRangoFechas(query);
+  const { limite, desplazamiento } = leerPaginacion(query, LIMITE_POR_PAGINA);
+  const folio = leerFolioOperacion(query);
 
   return {
     filtros: {
@@ -139,10 +159,7 @@ export function construirQueryDesdeEstado(estado: EstadoBitacoraUrl): Record<str
   }
   if (estado.filtros.desde) query.desde = estado.filtros.desde;
   if (estado.filtros.hasta) query.hasta = estado.filtros.hasta;
-  if (estado.limite !== LIMITE_POR_PAGINA) query.limite = String(estado.limite);
-
-  const pagina = Math.floor(estado.desplazamiento / estado.limite) + 1;
-  if (pagina > 1) query.pagina = String(pagina);
+  escribirPaginacion(query, estado, LIMITE_POR_PAGINA);
   if (estado.folio) query.folio = estado.folio;
 
   return query;

@@ -1,6 +1,6 @@
 import type { LocationQuery } from "vue-router";
 
-import { fechaIsoValida, primerValor, serializarQueryCanonica } from "@/lib/queryBitacora";
+import { leerRangoFechas, serializarQueryCanonica } from "@/lib/queryBitacora";
 
 export interface EstadoPanelUrl {
   desde: string;
@@ -8,12 +8,7 @@ export interface EstadoPanelUrl {
 }
 
 export function leerRangoPanelDesdeQuery(query: LocationQuery): EstadoPanelUrl {
-  const desde = fechaIsoValida(primerValor(query.desde));
-  let hasta = fechaIsoValida(primerValor(query.hasta));
-  if (desde && hasta && desde > hasta) {
-    hasta = "";
-  }
-  return { desde, hasta };
+  return leerRangoFechas(query);
 }
 
 export function construirQueryPanel(rango: EstadoPanelUrl): Record<string, string> {
