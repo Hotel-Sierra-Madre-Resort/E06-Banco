@@ -10,7 +10,7 @@ from app.dominio import (
     PATRON_FOLIO_OPERACION,
     CodigoRechazo,
     Estatus,
-    SistemaSolicitante,
+    OrigenTransaccion,
     TipoMovimiento,
     TipoOperacion,
     formatear_folio_operacion,
@@ -31,7 +31,7 @@ class FiltrosTransacciones:
     q: str | None = None
     estatus: Estatus | None = None
     tipo_operacion: TipoOperacion | None = None
-    sistema_solicitante: SistemaSolicitante | None = None
+    sistema_solicitante: OrigenTransaccion | None = None
     codigo_rechazo: CodigoRechazo | None = None
     desde: date | None = None
     hasta: date | None = None
@@ -110,6 +110,10 @@ class RepositorioTransacciones:
             raise
         self.sesion.add_all(movimientos)
         await self.sesion.flush()
+
+    async def motivos_de_rechazo(self) -> dict[str, str]:
+        filas = await self.sesion.execute(select(CatalogoRechazo.codigo, CatalogoRechazo.motivo))
+        return {fila.codigo: fila.motivo for fila in filas}
 
     async def listar(
         self, filtros: FiltrosTransacciones, limite: int, desplazamiento: int

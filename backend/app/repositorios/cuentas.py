@@ -9,21 +9,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dominio import (
     CERO,
-    DOS_DECIMALES,
     CuentaConsultada,
     Estatus,
     EstatusCuenta,
     SistemaSolicitante,
     TipoCliente,
     TipoMovimiento,
-    TipoOperacion,
 )
 from app.modelos import Cliente, Cuenta, Movimiento, Transaccion
 from app.repositorios.consultas import (
+    COLUMNAS_MOVIMIENTO,
+    MovimientoCuentaDatos,
     con_zona_hermosillo,
     condiciones_rango_fecha,
+    cuantizar,
     escapar_like,
     iniciar_lectura_consistente,
+    movimiento_desde_fila,
 )
 from app.servicios.reglas import PATRON_CUENTA
 
@@ -65,19 +67,6 @@ class CuentaDetallada(CuentaResumida):
 
 
 @dataclass(frozen=True)
-class MovimientoCuentaDatos:
-    folio_operacion: str
-    fecha_hora: datetime
-    tipo_movimiento: TipoMovimiento
-    tipo_operacion: TipoOperacion
-    importe: Decimal
-    saldo_resultante: Decimal
-    contraparte: str | None
-    sistema_solicitante: SistemaSolicitante | None
-    concepto: str | None
-
-
-@dataclass(frozen=True)
 class PeriodoCuentaDatos:
     desde: date | None
     hasta: date | None
@@ -93,21 +82,6 @@ class EstadoCuentaDatos:
     periodo: PeriodoCuentaDatos
     total: int
     movimientos: list[MovimientoCuentaDatos]
-
-
-def cuantizar(valor: Decimal) -> Decimal:
-    return Decimal(valor).quantize(DOS_DECIMALES)
-
-
-def contraparte_de(
-    numero_cuenta: str,
-    tipo_operacion: TipoOperacion,
-    origen: str | None,
-    destino: str | None,
-) -> str | None:
-    if tipo_operacion != TipoOperacion.TRANSFERENCIA:
-        return None
-    return destino if origen == numero_cuenta else origen
 
 
 def suma_por_tipo_movimiento(
@@ -145,13 +119,18 @@ class RepositorioCuentas:
     def __init__(self, sesion: AsyncSession) -> None:
         self.sesion = sesion
 
-    async def bloquear(self, numeros: Collection[str]) -> dict[str, CuentaConsultada]:
+    async def bloquear(
+        self, numeros: Collection[str], *, solo_visibles: bool = False
+    ) -> dict[str, CuentaConsultada]:
         """Bloquea las cuentas hasta el fin de la transacción; las que no existen no aparecen."""
         # Bloquear siempre en orden de número evita deadlocks entre transferencias cruzadas.
+        condiciones = [Cuenta.numero_cuenta.in_(numeros)]
+        if solo_visibles:
+            condiciones.append(Cuenta.visible_en_consultas.is_(True))
         consulta = (
             select(Cuenta.numero_cuenta, Cuenta.estatus, Cuenta.saldo, Cliente.nombre)
             .join(Cliente, Cliente.id_cliente == Cuenta.id_cliente)
-            .where(Cuenta.numero_cuenta.in_(numeros))
+            .where(*condiciones)
             .order_by(Cuenta.numero_cuenta)
             .with_for_update(of=Cuenta)
         )
@@ -165,6 +144,16 @@ class RepositorioCuentas:
             )
             for fila in filas
         }
+
+    async def titular_de(self, numero_cuenta: str, *, solo_visibles: bool = False) -> str | None:
+        condiciones = [Cuenta.numero_cuenta == numero_cuenta]
+        if solo_visibles:
+            condiciones.append(Cuenta.visible_en_consultas.is_(True))
+        return await self.sesion.scalar(
+            select(Cliente.nombre)
+            .join(Cuenta, Cuenta.id_cliente == Cliente.id_cliente)
+            .where(*condiciones)
+        )
 
     async def cargar(self, numero_cuenta: str, importe: Decimal) -> Decimal:
         """Resta el importe del saldo y devuelve el saldo resultante."""
@@ -410,18 +399,7 @@ class RepositorioCuentas:
         ]
         filas = (
             await self.sesion.execute(
-                select(
-                    Movimiento.folio_operacion,
-                    Transaccion.fecha_hora,
-                    Movimiento.tipo_movimiento,
-                    Transaccion.tipo_operacion,
-                    Movimiento.importe,
-                    Movimiento.saldo_resultante,
-                    Transaccion.cuenta_origen,
-                    Transaccion.cuenta_destino,
-                    Transaccion.sistema_solicitante,
-                    Transaccion.concepto,
-                )
+                select(*COLUMNAS_MOVIMIENTO)
                 .join(Transaccion, Transaccion.folio_operacion == Movimiento.folio_operacion)
                 .where(*condiciones_rango)
                 .order_by(Transaccion.fecha_hora.desc(), Movimiento.folio_operacion.desc())
@@ -430,28 +408,4 @@ class RepositorioCuentas:
             )
         ).all()
 
-        movimientos: list[MovimientoCuentaDatos] = []
-        for fila in filas:
-            tipo_op = TipoOperacion(fila.tipo_operacion)
-            fecha_hora = con_zona_hermosillo(fila.fecha_hora)
-            assert fecha_hora is not None
-            movimientos.append(
-                MovimientoCuentaDatos(
-                    folio_operacion=fila.folio_operacion,
-                    fecha_hora=fecha_hora,
-                    tipo_movimiento=TipoMovimiento(fila.tipo_movimiento),
-                    tipo_operacion=tipo_op,
-                    importe=cuantizar(fila.importe),
-                    saldo_resultante=cuantizar(fila.saldo_resultante),
-                    contraparte=contraparte_de(
-                        numero_cuenta, tipo_op, fila.cuenta_origen, fila.cuenta_destino
-                    ),
-                    sistema_solicitante=(
-                        SistemaSolicitante(fila.sistema_solicitante)
-                        if fila.sistema_solicitante is not None
-                        else None
-                    ),
-                    concepto=fila.concepto,
-                )
-            )
-        return movimientos
+        return [movimiento_desde_fila(fila, numero_cuenta) for fila in filas]

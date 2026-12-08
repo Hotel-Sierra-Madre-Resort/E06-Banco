@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   CODIGOS_RECHAZO,
+  NOMBRES_SISTEMAS,
+  ORIGENES_TRANSACCION,
   SISTEMAS_SOLICITANTES,
+  etiquetaCargoAbono,
   etiquetaEstatus,
+  etiquetaOrigen,
   etiquetaTipoMovimiento,
   etiquetaTipoOperacion,
   formatearFechaHoraTabla,
@@ -49,8 +53,14 @@ describe("formateadores del dominio", () => {
 
     expect(etiquetaTipoMovimiento("RETIRO")).toBe("Retiro");
     expect(etiquetaTipoMovimiento("DEPOSITO")).toBe("Depósito");
+    expect(etiquetaCargoAbono("DEPOSITO")).toBe("Abono");
+    expect(etiquetaCargoAbono("RETIRO")).toBe("Cargo");
 
     expect(SISTEMAS_SOLICITANTES).toEqual(["RES", "VST", "VGS", "SRE", "SPA", "GEE", "GJA", "CIO"]);
+    expect(ORIGENES_TRANSACCION).toEqual([...SISTEMAS_SOLICITANTES, "BCO"]);
+    expect(NOMBRES_SISTEMAS.BCO).toBe("Banco");
+    expect(etiquetaOrigen("BCO")).toBe("Banco");
+    expect(etiquetaOrigen("RES")).toBe("RES");
     expect(CODIGOS_RECHAZO).toEqual(["R01", "R02", "R03", "R04", "R05", "R06"]);
     expect(formatearHoraActualizacion(new Date("2026-11-15T16:04:12Z"))).toBe("09:04:12");
   });

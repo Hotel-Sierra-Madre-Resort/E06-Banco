@@ -5,7 +5,13 @@ from datetime import datetime, timedelta
 import pytest
 
 from app.dominio import ZONA_HORARIA
-from tests.integracion.datos import URL, contar, transaccion_guardada
+from tests.integracion.datos import (
+    MARIANA,
+    URL,
+    ajustar_como_banco,
+    contar,
+    transaccion_guardada,
+)
 
 
 def solicitud_r06(**cambios: object) -> dict[str, object]:
@@ -95,6 +101,46 @@ async def test_r06_guarda_los_campos_capturados(cliente, motor):
     assert fila.fecha_hora_solicitud == datetime(2026, 11, 18, 18, 26, 39)
     assert fila.concepto == "Pago de visita guiada"
     assert (fila.estatus, fila.codigo_rechazo) == ("RECHAZADA", "R06")
+
+
+@pytest.mark.parametrize(
+    ("sistema", "folio"),
+    [("BCO", "BCO-2026-000001"), ("RES", "BCO-2026-000001"), ("BCO", "RES-2026-000001")],
+)
+async def test_el_banco_no_es_un_sistema_solicitante_de_la_api(cliente, motor, sistema, folio):
+    respuesta = await cliente.post(
+        URL,
+        json=solicitud_r06(importe=100, sistema_solicitante=sistema, folio_solicitud=folio),
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["codigo_rechazo"] == "R06"
+    fila = await transaccion_guardada(motor)
+    assert (fila.sistema_solicitante, fila.folio_solicitud) == (
+        None if sistema == "BCO" else sistema,
+        None,
+    )
+
+
+async def test_folio_de_ajuste_bco_no_se_reutiliza_por_idempotencia(cliente, motor, crear_cuenta):
+    await crear_cuenta(MARIANA, saldo="1000.00")
+    respuesta_ajuste = await ajustar_como_banco(cliente, MARIANA, "DEPOSITO", "100.00")
+    assert respuesta_ajuste.status_code == 201
+    ajuste = respuesta_ajuste.json()
+    folio_bco = ajuste["folio_solicitud"]
+
+    for sistema in ("BCO", "RES"):
+        respuesta = await cliente.post(
+            URL,
+            json=solicitud_r06(importe=50, sistema_solicitante=sistema, folio_solicitud=folio_bco),
+        )
+        assert respuesta.status_code == 200
+        cuerpo = respuesta.json()
+        assert cuerpo["estatus"] == "RECHAZADA"
+        assert cuerpo["codigo_rechazo"] == "R06"
+        assert cuerpo["folio_operacion"] != ajuste["folio_operacion"]
+
+    assert await contar(motor, "transaccion") == 3
 
 
 async def test_importe_va_como_numero_con_dos_decimales(cliente):

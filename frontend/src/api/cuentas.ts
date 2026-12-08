@@ -1,5 +1,6 @@
 import {
   leerJsonOError,
+  type OrigenTransaccion,
   type SistemaSolicitante,
   type TipoMovimiento,
   type TipoOperacion,
@@ -48,7 +49,7 @@ export interface MovimientoCuenta {
   importe: number;
   saldo_resultante: number;
   contraparte: string | null;
-  sistema_solicitante: SistemaSolicitante | null;
+  sistema_solicitante: OrigenTransaccion | null;
   concepto: string | null;
 }
 

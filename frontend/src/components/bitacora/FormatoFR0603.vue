@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { DetalleTransaccion } from "@/api/transacciones";
 import LogoSierraMadre from "@/components/bitacora/LogoSierraMadre.vue";
-import { formatearFechaSolo, formatearHoraSolo, formatearImporte } from "@/lib/formato";
+import {
+  etiquetaOrigen,
+  formatearFechaSolo,
+  formatearHoraSolo,
+  formatearImporte,
+} from "@/lib/formato";
 
 defineProps<{
   detalle: DetalleTransaccion;
@@ -59,7 +64,7 @@ defineProps<{
           SISTEMA SOLICITANTE
         </p>
         <p class="mt-0.5 font-mono text-xs font-medium text-foreground">
-          {{ detalle.sistema_solicitante ?? "—" }}
+          {{ detalle.sistema_solicitante ? etiquetaOrigen(detalle.sistema_solicitante) : "—" }}
         </p>
       </div>
       <div class="px-3.5 py-2">

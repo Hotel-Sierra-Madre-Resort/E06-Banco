@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ResumenPorSistema } from "@/api/resumen";
+import type { OrigenTransaccion } from "@/api/transacciones";
 import {
   NOMBRES_SISTEMAS,
   formatearFechaHoraTabla,
@@ -18,6 +19,12 @@ const emit = defineEmits<{
 function porcentajeRechazo(fila: ResumenPorSistema): number {
   if (fila.total <= 0) return 0;
   return (fila.rechazadas / fila.total) * 100;
+}
+
+function descripcionSistema(sistema: OrigenTransaccion | null): string {
+  if (sistema === null) return "Solicitudes R06 sin sistema válido";
+  if (sistema === "BCO") return `${NOMBRES_SISTEMAS.BCO} · ajustes`;
+  return NOMBRES_SISTEMAS[sistema];
 }
 </script>
 
@@ -56,11 +63,7 @@ function porcentajeRechazo(fila: ResumenPorSistema): number {
                 {{ fila.sistema_solicitante ?? "Sin sistema" }}
               </div>
               <div class="text-xs text-muted-foreground">
-                {{
-                  fila.sistema_solicitante
-                    ? NOMBRES_SISTEMAS[fila.sistema_solicitante]
-                    : "Solicitudes R06 sin sistema válido"
-                }}
+                {{ descripcionSistema(fila.sistema_solicitante) }}
               </div>
             </td>
             <td class="px-3 py-2.5 text-right cifra-tabular">{{ fila.total }}</td>

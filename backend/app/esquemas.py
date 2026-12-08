@@ -1,24 +1,35 @@
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Any, Literal
 
 import simplejson
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    StringConstraints,
+    WithJsonSchema,
+)
 
 from app.dominio import (
+    DOS_DECIMALES,
     PATRON_FOLIO_OPERACION,
     ZONA_HORARIA,
     CodigoRechazo,
     Estatus,
     EstatusCuenta,
+    OrigenTransaccion,
     SistemaSolicitante,
     TipoCliente,
     TipoMovimiento,
     TipoOperacion,
 )
 from app.modelos import Movimiento, Transaccion
-from app.servicios.reglas import PATRON_CUENTA, PATRON_FOLIO
+from app.servicios.reglas import LIMITE_IMPORTE, PATRON_CUENTA, PATRON_FOLIO, es_almacenable
 
 NumeroCuenta = Annotated[
     str, Field(pattern=f"^{PATRON_CUENTA.pattern}$", min_length=10, max_length=10)
@@ -139,7 +150,7 @@ class EdoTransf(BaseModel):
 
 
 class ResumenTransaccion(EdoTransf):
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     concepto: str | None
 
     @classmethod
@@ -204,6 +215,54 @@ class DetalleTransaccion(ResumenTransaccion):
         )
 
 
+class TipoAjuste(StrEnum):
+    DEPOSITO = "DEPOSITO"
+    RETIRO = "RETIRO"
+
+
+def a_centavos(importe: Decimal) -> Decimal:
+    """Un JSON 500 o 500.0 se guarda y se responde como 500.00, igual que en la BD."""
+    return importe.quantize(DOS_DECIMALES)
+
+
+def exigir_almacenable(texto: str) -> str:
+    if not es_almacenable(texto):
+        raise ValueError("El concepto contiene caracteres no admitidos")
+    return texto
+
+
+class SolicitudAjuste(BaseModel):
+    """Depósito o retiro que el Banco aplica desde su ventanilla."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "numero_cuenta": "7044102836",
+                    "tipo": "DEPOSITO",
+                    "importe": 5000.00,
+                    "concepto": "Recarga de fondos para pruebas",
+                }
+            ]
+        },
+    )
+
+    numero_cuenta: NumeroCuenta
+    tipo: TipoAjuste
+    importe: Annotated[
+        Decimal,
+        Field(gt=0, lt=LIMITE_IMPORTE, decimal_places=2, allow_inf_nan=False),
+        AfterValidator(a_centavos),
+        WithJsonSchema({"type": "number", "format": "double", "exclusiveMinimum": 0}),
+    ]
+    concepto: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+        AfterValidator(exigir_almacenable),
+    ]
+
+
 class EstadoSalud(BaseModel):
     estatus: Literal["ok"]
     base_de_datos: Literal["ok"]
@@ -222,7 +281,7 @@ class TotalesResumen(BaseModel):
 class ResumenPorSistema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     total: int
     aprobadas: int
     rechazadas: int
@@ -312,8 +371,20 @@ class MovimientoCuenta(BaseModel):
     importe: ImporteJSON
     saldo_resultante: ImporteJSON
     contraparte: NumeroCuenta | None
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: OrigenTransaccion | None
     concepto: str | None
+
+
+class MovimientoLibro(MovimientoCuenta):
+    numero_cuenta: NumeroCuenta
+    titular: str
+
+
+class ListadoMovimientos(BaseModel):
+    total: int
+    limite: int
+    desplazamiento: int
+    movimientos: list[MovimientoLibro]
 
 
 class EstadoCuenta(BaseModel):
@@ -332,6 +403,10 @@ class Error(BaseModel):
     mensaje: str
 
 
+CUENTA_NO_ENCONTRADA = Error(
+    error="CUENTA_NO_ENCONTRADA",
+    mensaje="No existe una cuenta con el número indicado.",
+)
 SERVICIO_NO_DISPONIBLE = Error(
     error="SERVICIO_NO_DISPONIBLE",
     mensaje="El servicio no está disponible; intente de nuevo más tarde.",

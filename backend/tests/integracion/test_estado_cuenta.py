@@ -7,7 +7,7 @@ from sqlalchemy import insert
 
 from app.modelos import Base
 from app.semilla import CLIENTES_DE_LA_DOCENTE, cargar_semilla
-from tests.integracion.datos import HOTEL, LUIS, MARIANA
+from tests.integracion.datos import HOTEL, LUIS, MARIANA, ajustar_como_banco
 
 TABLA_TRANSACCION = Base.metadata.tables["transaccion"]
 TABLA_MOVIMIENTO = Base.metadata.tables["movimiento"]
@@ -397,3 +397,19 @@ async def test_detalle_y_movimientos_responden_503_si_falla_la_base(cliente_sin_
         assert respuesta.status_code == 503
         assert respuesta.headers["cache-control"] == "no-store"
         assert respuesta.json()["error"] == "SERVICIO_NO_DISPONIBLE"
+
+
+async def test_los_ajustes_del_banco_aparecen_y_el_periodo_cuadra(crear_cuenta, cliente):
+    await crear_cuenta(MARIANA, saldo="1000.00")
+    await ajustar_como_banco(cliente, MARIANA, "DEPOSITO", "500.00")
+    await ajustar_como_banco(cliente, MARIANA, "RETIRO", "200.00")
+
+    respuesta = await cliente.get(f"/api/cuentas/{MARIANA}/movimientos")
+
+    assert respuesta.status_code == 200
+    cuerpo = simplejson.loads(respuesta.text, use_decimal=True)
+    assert [m["sistema_solicitante"] for m in cuerpo["movimientos"]] == ["BCO", "BCO"]
+    assert [m["tipo_movimiento"] for m in cuerpo["movimientos"]] == ["RETIRO", "DEPOSITO"]
+    periodo = cuerpo["periodo"]
+    assert periodo["saldo_inicial"] + periodo["abonos"] - periodo["cargos"] == Decimal("1300.00")
+    assert periodo["saldo_final"] == Decimal("1300.00")

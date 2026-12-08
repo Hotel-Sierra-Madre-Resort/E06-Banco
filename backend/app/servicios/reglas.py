@@ -11,6 +11,7 @@ from app.dominio import (
     CodigoRechazo,
     CuentaConsultada,
     EstatusCuenta,
+    OrigenTransaccion,
     SistemaSolicitante,
     TipoMovimiento,
     TipoOperacion,
@@ -27,7 +28,7 @@ LIMITE_IMPORTE = Decimal("1E10")
 @dataclass(frozen=True)
 class SolicitudValidada:
     folio_solicitud: str | None
-    sistema_solicitante: SistemaSolicitante | None
+    sistema_solicitante: SistemaSolicitante | OrigenTransaccion | None
     tipo_operacion: TipoOperacion
     fecha_hora_solicitud: datetime | None
     cuenta_origen: str | None

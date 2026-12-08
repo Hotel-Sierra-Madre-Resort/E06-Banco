@@ -21,7 +21,7 @@ Los campos que llegaron mal vienen en `null` en el comprobante. La lista complet
 
 ## Me sale R03 y la cuenta tenía fondos
 
-Producción es compartida: otros equipos o tus compañeros pueden haber usado la misma cuenta. Recárgala con un [depósito](transaccion/tipos.md#deposito).
+Producción es compartida: otros equipos o tus compañeros pueden haber usado la misma cuenta. Recárgala con un [depósito](transaccion/tipos.md#deposito) o pide a Equipo 6 que aplique un depósito de fondos.
 
 Si el R03 es en tu receptora, recuerda que empieza en $0.00.
 

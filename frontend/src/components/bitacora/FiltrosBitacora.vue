@@ -4,11 +4,11 @@ import { Search, X } from "lucide-vue-next";
 import type {
   CodigoRechazo,
   Estatus,
-  SistemaSolicitante,
+  OrigenTransaccion,
   TipoOperacion,
 } from "@/api/transacciones";
 import type { EstadoFiltrosBitacora } from "@/lib/queryBitacora";
-import { CODIGOS_RECHAZO, SISTEMAS_SOLICITANTES } from "@/lib/formato";
+import { CODIGOS_RECHAZO, ORIGENES_TRANSACCION, etiquetaOrigen } from "@/lib/formato";
 
 defineProps<{
   filtros: EstadoFiltrosBitacora;
@@ -22,7 +22,7 @@ const emit = defineEmits<{
   "actualizar:estatus": [valor: Estatus | ""];
   "actualizar:codigoRechazo": [valor: CodigoRechazo | ""];
   "actualizar:tipoOperacion": [valor: TipoOperacion | ""];
-  "actualizar:sistemaSolicitante": [valor: SistemaSolicitante | ""];
+  "actualizar:sistemaSolicitante": [valor: OrigenTransaccion | ""];
   "actualizar:desde": [valor: string];
   "actualizar:hasta": [valor: string];
   limpiar: [];
@@ -108,13 +108,13 @@ const emit = defineEmits<{
         @change="
           emit(
             'actualizar:sistemaSolicitante',
-            ($event.target as HTMLSelectElement).value as SistemaSolicitante | '',
+            ($event.target as HTMLSelectElement).value as OrigenTransaccion | '',
           )
         "
       >
         <option value="">Todo sistema</option>
-        <option v-for="sistema in SISTEMAS_SOLICITANTES" :key="sistema" :value="sistema">
-          {{ sistema }}
+        <option v-for="sistema in ORIGENES_TRANSACCION" :key="sistema" :value="sistema">
+          {{ etiquetaOrigen(sistema) }}
         </option>
       </select>
 

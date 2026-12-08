@@ -43,6 +43,10 @@ describe("helpers de query URL para bitácora", () => {
       folio: "OP-2026-000101",
     });
 
+    expect(
+      leerEstadoDesdeQuery({ sistema_solicitante: "BCO" }).filtros.sistema_solicitante,
+    ).toBe("BCO");
+
     const invalido = leerEstadoDesdeQuery({
       estatus: "APROBADA",
       codigo_rechazo: "R03",

@@ -2,12 +2,13 @@ import type { EstatusCuenta, TipoCliente } from "@/api/cuentas";
 import type {
   CodigoRechazo,
   Estatus,
+  OrigenTransaccion,
   SistemaSolicitante,
   TipoMovimiento,
   TipoOperacion,
 } from "@/api/transacciones";
 
-export const NOMBRES_SISTEMAS: Record<SistemaSolicitante, string> = {
+export const NOMBRES_SISTEMAS: Record<OrigenTransaccion, string> = {
   RES: "Gestión de Reservas",
   VST: "Venta de Servicios Turísticos",
   VGS: "Venta y Gestión de Souvenirs",
@@ -16,6 +17,7 @@ export const NOMBRES_SISTEMAS: Record<SistemaSolicitante, string> = {
   GEE: "Gestión y Ejecución de Eventos",
   GJA: "Gestión de Juegos y Apuestas del Casino",
   CIO: "Servicio de Recepción",
+  BCO: "Banco",
 };
 
 export const TIPOS_CLIENTE: readonly TipoCliente[] = ["GENERAL", "COMERCIAL"];
@@ -31,6 +33,11 @@ export const SISTEMAS_SOLICITANTES: readonly SistemaSolicitante[] = [
   "GEE",
   "GJA",
   "CIO",
+];
+
+export const ORIGENES_TRANSACCION: readonly OrigenTransaccion[] = [
+  ...SISTEMAS_SOLICITANTES,
+  "BCO",
 ];
 
 export const CODIGOS_RECHAZO: readonly CodigoRechazo[] = [
@@ -175,12 +182,20 @@ export function etiquetaTipoMovimiento(tipo: TipoMovimiento): string {
   return ETIQUETAS_TIPO_MOVIMIENTO[tipo];
 }
 
+export function etiquetaCargoAbono(tipo: TipoMovimiento): string {
+  return tipo === "DEPOSITO" ? "Abono" : "Cargo";
+}
+
 export function etiquetaTipoCliente(tipo: TipoCliente): string {
   return tipo === "COMERCIAL" ? "Comercial" : "General";
 }
 
 export function etiquetaEstatusCuenta(estatus: EstatusCuenta): string {
   return estatus === "ACTIVA" ? "Activa" : "Inactiva";
+}
+
+export function etiquetaOrigen(origen: OrigenTransaccion): string {
+  return origen === "BCO" ? NOMBRES_SISTEMAS.BCO : origen;
 }
 
 export function formatearPorcentaje(parte: number, total: number, decimales = 1): string {

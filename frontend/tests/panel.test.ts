@@ -264,4 +264,38 @@ describe("PanelVista (IG 6.2)", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Sin actividad diaria registrada");
   });
+
+  it("muestra la fila BCO (Banco · ajustes) sin contarla en los 8 sistemas y navega a la bitácora", async () => {
+    const base = crearResumenEjemplo();
+    const resumenConBanco = crearResumenEjemplo({
+      por_sistema: [
+        ...base.por_sistema,
+        {
+          sistema_solicitante: "BCO",
+          total: 2,
+          aprobadas: 2,
+          rechazadas: 0,
+          importe_aprobado: 1000,
+          codigo_rechazo_frecuente: null,
+          ultima_actividad: "2026-12-06T12:00:00-07:00",
+        },
+      ],
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url) === "/api/salud") return respuestaJson({ estatus: "ok", base_de_datos: "ok" });
+      return respuestaJson(resumenConBanco);
+    });
+
+    const { wrapper, router } = await montarPanel("/panel");
+
+    expect(wrapper.text()).toContain("7 de 8 sistemas con actividad");
+    const filaBanco = wrapper.get('[data-testid="fila-sistema-BCO"]');
+    expect(filaBanco.text()).toContain("BCO");
+    expect(filaBanco.text()).toContain("Banco · ajustes");
+
+    await filaBanco.trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/");
+    expect(router.currentRoute.value.query).toEqual({ sistema_solicitante: "BCO" });
+  });
 });

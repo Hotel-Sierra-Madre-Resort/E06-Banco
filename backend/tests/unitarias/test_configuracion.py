@@ -20,6 +20,7 @@ def entorno_limpio(monkeypatch):
         "TIMEOUT_CONSULTA_MS",
         "URL_NOTIFICACION_GEE",
         "TIMEOUT_NOTIFICACION_GEE_S",
+        "CLAVE_VENTANILLA",
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -45,7 +46,7 @@ def test_lee_url_bd_de_variable_de_entorno(monkeypatch):
 def test_no_expone_la_contrasena_de_la_bd():
     configuracion = Configuracion(_env_file=None, url_bd=URL_VALIDA)
 
-    assert "clave" not in repr(configuracion)
+    assert "usuario:clave@" not in repr(configuracion)
 
 
 def test_lee_la_url_del_propietario_de_variable_de_entorno(monkeypatch):
@@ -121,6 +122,7 @@ def test_env_example_documenta_todas_las_variables():
     esperadas = {campo.upper() for campo in Configuracion.model_fields} | otras
     assert esperadas <= set(valores)
     assert valores["URL_NOTIFICACION_GEE"] == ""
+    assert valores["CLAVE_VENTANILLA"] == ""
 
 
 def test_lee_env_desde_el_directorio_padre(tmp_path, monkeypatch):
@@ -196,3 +198,39 @@ def test_rechaza_timeout_notificacion_gee_fuera_de_rango(monkeypatch, valor):
 
     with pytest.raises(ValidationError, match="timeout_notificacion_gee_s"):
         Configuracion(_env_file=None)
+
+
+CLAVE_DE_PRUEBA = "k" * 32
+
+
+def test_sin_clave_de_ventanilla_queda_deshabilitada():
+    assert Configuracion(_env_file=None, url_bd=URL_VALIDA).clave_ventanilla is None
+
+
+@pytest.mark.parametrize("valor", ["", "   "])
+def test_clave_de_ventanilla_vacia_equivale_a_deshabilitada(monkeypatch, valor):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv("CLAVE_VENTANILLA", valor)
+
+    assert Configuracion(_env_file=None).clave_ventanilla is None
+
+
+def test_clave_de_ventanilla_corta_falla_al_arrancar():
+    with pytest.raises(ValidationError, match="32"):
+        Configuracion(_env_file=None, url_bd=URL_VALIDA, clave_ventanilla="k" * 31)
+
+
+@pytest.mark.parametrize("valor", [" " + "k" * 32, "k" * 32 + " ", " " * 31 + "k"])
+def test_clave_de_ventanilla_con_espacios_en_extremos_falla_al_arrancar(valor):
+    with pytest.raises(ValidationError, match="espacios"):
+        Configuracion(_env_file=None, url_bd=URL_VALIDA, clave_ventanilla=valor)
+
+
+def test_lee_la_clave_de_ventanilla_sin_exponerla(monkeypatch):
+    monkeypatch.setenv("URL_BD", URL_VALIDA)
+    monkeypatch.setenv("CLAVE_VENTANILLA", CLAVE_DE_PRUEBA)
+
+    configuracion = Configuracion(_env_file=None)
+
+    assert configuracion.clave_ventanilla.get_secret_value() == CLAVE_DE_PRUEBA
+    assert CLAVE_DE_PRUEBA not in repr(configuracion)

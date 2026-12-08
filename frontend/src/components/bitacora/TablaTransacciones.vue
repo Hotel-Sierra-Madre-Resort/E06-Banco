@@ -17,6 +17,7 @@ import { usarPortapapeles } from "@/composables/usarPortapapeles";
 import { TAMANOS_PAGINA, type TamanoPagina } from "@/lib/queryUrl";
 import {
   etiquetaEstatus,
+  etiquetaOrigen,
   etiquetaTipoOperacion,
   formatearFechaHoraTabla,
   formatearImporte,
@@ -184,7 +185,7 @@ const avisoCopia = computed(() => {
                 v-if="item.sistema_solicitante"
                 class="inline-flex rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-medium text-secondary-foreground"
               >
-                {{ item.sistema_solicitante }}
+                {{ etiquetaOrigen(item.sistema_solicitante) }}
               </span>
               <span v-else class="text-muted-foreground">—</span>
             </td>

@@ -6,6 +6,8 @@ export type TipoMovimiento = "RETIRO" | "DEPOSITO";
 
 export type SistemaSolicitante = "RES" | "VST" | "VGS" | "SRE" | "SPA" | "GEE" | "GJA" | "CIO";
 
+export type OrigenTransaccion = SistemaSolicitante | "BCO";
+
 export type CodigoRechazo = "R01" | "R02" | "R03" | "R04" | "R05" | "R06";
 
 export interface ResumenTransaccion {
@@ -18,7 +20,7 @@ export interface ResumenTransaccion {
   importe: number | null;
   estatus: Estatus;
   codigo_rechazo: CodigoRechazo | null;
-  sistema_solicitante: SistemaSolicitante | null;
+  sistema_solicitante: OrigenTransaccion | null;
   concepto: string | null;
 }
 
@@ -48,7 +50,7 @@ export interface FiltrosListado {
   estatus?: Estatus | "";
   codigo_rechazo?: CodigoRechazo | "";
   tipo_operacion?: TipoOperacion | "";
-  sistema_solicitante?: SistemaSolicitante | "";
+  sistema_solicitante?: OrigenTransaccion | "";
   desde?: string;
   hasta?: string;
   limite?: number;

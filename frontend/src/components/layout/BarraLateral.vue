@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import {
   ArrowLeftRight,
+  Banknote,
   BookOpen,
   CreditCard,
   ExternalLink,
   FileCode2,
   Landmark,
   LayoutDashboard,
+  ScrollText,
   X,
 } from "lucide-vue-next";
 import { RouterLink, useRoute } from "vue-router";
@@ -21,10 +23,20 @@ const emit = defineEmits<{
 
 const route = useRoute();
 
-const ELEMENTOS_MONITOREO = [
-  { to: "/panel", etiqueta: "Panel", icono: LayoutDashboard },
-  { to: "/", etiqueta: "Transacciones", icono: ArrowLeftRight },
-  { to: "/cuentas", etiqueta: "Cuentas", icono: CreditCard },
+const GRUPOS_NAVEGACION = [
+  {
+    titulo: "Monitoreo",
+    elementos: [
+      { to: "/panel", etiqueta: "Panel", icono: LayoutDashboard },
+      { to: "/", etiqueta: "Transacciones", icono: ArrowLeftRight },
+      { to: "/movimientos", etiqueta: "Movimientos", icono: ScrollText },
+      { to: "/cuentas", etiqueta: "Cuentas", icono: CreditCard },
+    ],
+  },
+  {
+    titulo: "Operación",
+    elementos: [{ to: "/ventanilla", etiqueta: "Ventanilla", icono: Banknote }],
+  },
 ] as const;
 
 function estaActivo(ruta: string): boolean {
@@ -62,41 +74,43 @@ function estaActivo(ruta: string): boolean {
     </div>
 
     <nav class="flex-1 overflow-y-auto px-3 py-4" aria-label="Módulos">
-      <p
-        class="mb-2 px-2.5 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase"
-      >
-        Monitoreo
-      </p>
-      <ul class="space-y-1">
-        <li v-for="item in ELEMENTOS_MONITOREO" :key="item.to">
-          <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
-            <a
-              :href="href"
-              :aria-current="estaActivo(item.to) ? 'page' : undefined"
-              :class="[
-                'relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
-                estaActivo(item.to)
-                  ? 'bg-sidebar-accent font-medium text-sidebar-foreground'
-                  : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
-              ]"
-              @click="
-                (evento) => {
-                  void navigate(evento);
-                  emit('cerrar');
-                }
-              "
-            >
-              <span
-                v-if="estaActivo(item.to)"
-                class="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-module"
-                aria-hidden="true"
-              />
-              <component :is="item.icono" class="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{{ item.etiqueta }}</span>
-            </a>
-          </RouterLink>
-        </li>
-      </ul>
+      <div v-for="(grupo, indice) in GRUPOS_NAVEGACION" :key="grupo.titulo" :class="indice > 0 ? 'mt-5' : ''">
+        <p
+          class="mb-2 px-2.5 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase"
+        >
+          {{ grupo.titulo }}
+        </p>
+        <ul class="space-y-1">
+          <li v-for="item in grupo.elementos" :key="item.to">
+            <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
+              <a
+                :href="href"
+                :aria-current="estaActivo(item.to) ? 'page' : undefined"
+                :class="[
+                  'relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
+                  estaActivo(item.to)
+                    ? 'bg-sidebar-accent font-medium text-sidebar-foreground'
+                    : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
+                ]"
+                @click="
+                  (evento) => {
+                    void navigate(evento);
+                    emit('cerrar');
+                  }
+                "
+              >
+                <span
+                  v-if="estaActivo(item.to)"
+                  class="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-module"
+                  aria-hidden="true"
+                />
+                <component :is="item.icono" class="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{{ item.etiqueta }}</span>
+              </a>
+            </RouterLink>
+          </li>
+        </ul>
+      </div>
     </nav>
 
     <div class="border-t border-sidebar-border p-3">

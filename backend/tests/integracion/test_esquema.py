@@ -196,6 +196,28 @@ async def test_r06_admite_sistema_solicitante_nulo(motor):
     assert guardado is None
 
 
+async def test_transaccion_admite_al_banco_como_sistema_solicitante(motor):
+    ajuste_del_banco = FILAS_VALIDAS["transaccion"] | {
+        "folio_solicitud": "BCO-2026-000001",
+        "sistema_solicitante": "BCO",
+    }
+    async with motor.begin() as conexion:
+        await conexion.execute(insert(TABLAS["cliente"]).values(FILAS_VALIDAS["cliente"]))
+        await conexion.execute(insert(TABLAS["cuenta"]).values(FILAS_VALIDAS["cuenta"]))
+        await conexion.execute(insert(TABLAS["transaccion"]).values(ajuste_del_banco))
+        guardado = await conexion.scalar(text("SELECT sistema_solicitante FROM transaccion"))
+
+    assert guardado == "BCO"
+
+
+async def test_cuenta_no_admite_al_banco_como_sistema(motor):
+    with pytest.raises(IntegrityError, match="ck_cuenta_sistema"):
+        async with motor.begin() as conexion:
+            await conexion.execute(insert(TABLAS["cliente"]).values(FILAS_VALIDAS["cliente"]))
+            cuenta_del_banco = FILAS_VALIDAS["cuenta"] | {"sistema": "BCO"}
+            await conexion.execute(insert(TABLAS["cuenta"]).values(cuenta_del_banco))
+
+
 async def test_folio_solicitud_repetido_viola_uk_transaccion_foliosolicitud(motor):
     transaccion = insert(TABLAS["transaccion"])
     async with motor.begin() as conexion:
@@ -299,3 +321,40 @@ def test_las_migraciones_se_conectan_con_el_rol_dueno(monkeypatch, url_bd_prueba
         command.current(config)
     finally:
         obtener_configuracion.cache_clear()
+
+
+async def insertar_ajuste_del_banco(url: str) -> None:
+    async with conectar(url) as conexion:
+        await conexion.execute(
+            "INSERT INTO transaccion (folio_operacion, folio_solicitud, sistema_solicitante, "
+            "tipo_operacion, estatus, codigo_rechazo, fecha_hora) "
+            "VALUES ('OP-2026-000001', 'BCO-2026-000001', 'BCO', 'DEPOSITO', 'RECHAZADA', "
+            "'R01', now())"
+        )
+
+
+async def comprobar_downgrade_0007(url: str) -> None:
+    async with conectar(url) as conexion:
+        with pytest.raises(asyncpg.CheckViolationError, match="ck_transaccion_sistema"):
+            await conexion.execute(
+                "INSERT INTO transaccion (folio_operacion, sistema_solicitante, tipo_operacion, "
+                "estatus, codigo_rechazo, fecha_hora) "
+                "VALUES ('OP-2026-000002', 'BCO', 'DEPOSITO', 'RECHAZADA', 'R01', now())"
+            )
+
+
+def test_downgrade_0007_vuelve_a_los_ocho_sistemas(config_alembic, url_bd_pruebas):
+    try:
+        command.downgrade(config_alembic, "0006")
+        asyncio.run(comprobar_downgrade_0007(url_bd_pruebas))
+    finally:
+        command.upgrade(config_alembic, "head")
+
+
+def test_downgrade_0007_falla_si_ya_hay_ajustes_del_banco(config_alembic, url_bd_pruebas):
+    asyncio.run(insertar_ajuste_del_banco(url_bd_pruebas))
+    try:
+        with pytest.raises(IntegrityError, match="ck_transaccion_sistema"):
+            command.downgrade(config_alembic, "0006")
+    finally:
+        command.upgrade(config_alembic, "head")
