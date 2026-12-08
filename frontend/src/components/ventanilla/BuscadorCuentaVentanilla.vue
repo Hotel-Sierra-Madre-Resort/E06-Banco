@@ -163,20 +163,28 @@ onScopeDispose(() => {
           data-testid="input-buscar-cuenta"
           type="search"
           maxlength="120"
+          :disabled="deshabilitado"
           :value="busqueda"
           aria-label="Buscar cuenta por número o titular"
           placeholder="Buscar cuenta por número de 10 dígitos o nombre del titular..."
-          class="h-9 w-full rounded-md border border-border bg-background pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+          class="h-9 w-full rounded-md border border-border bg-background pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           @input="manejarInput"
         />
       </div>
 
-      <p v-if="buscando" class="text-xs text-muted-foreground">Buscando cuentas…</p>
-      <p v-else-if="errorBusqueda" class="text-xs text-destructive-muted-foreground">
+      <p v-if="buscando" aria-live="polite" class="text-xs text-muted-foreground">
+        Buscando cuentas…
+      </p>
+      <p
+        v-else-if="errorBusqueda"
+        role="alert"
+        class="text-xs text-destructive-muted-foreground"
+      >
         {{ errorBusqueda }}
       </p>
       <p
         v-else-if="yaBusco && resultados.length === 0"
+        aria-live="polite"
         class="text-xs text-muted-foreground"
       >
         No se encontraron cuentas que coincidan con «{{ busqueda.trim() }}».

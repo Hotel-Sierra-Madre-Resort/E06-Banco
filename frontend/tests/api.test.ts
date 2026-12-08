@@ -251,6 +251,20 @@ describe("clientes API del frontend", () => {
         }),
       )
       .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            detail: [
+              {
+                loc: ["query", "limite"],
+                msg: "Input should be less than or equal to 500",
+                type: "less_than_equal",
+              },
+            ],
+          }),
+          { status: 422, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
         new Response(JSON.stringify({ error: "SERVICIO_NO_DISPONIBLE", mensaje: "Sin BD." }), {
           status: 503,
           headers: { "Content-Type": "application/json" },
@@ -298,6 +312,11 @@ describe("clientes API del frontend", () => {
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
       "/api/movimientos?limite=100&desplazamiento=0",
     );
+
+    await expect(listarMovimientos({ limite: 999 })).rejects.toMatchObject({
+      codigo: "ERROR_HTTP",
+      estadoHttp: 422,
+    });
 
     await expect(listarMovimientos()).rejects.toMatchObject({
       codigo: "SERVICIO_NO_DISPONIBLE",
@@ -352,16 +371,33 @@ describe("clientes API del frontend", () => {
         }),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "SOLICITUD_INVALIDA", mensaje: "Datos inválidos." }), {
-          status: 422,
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            detail: [
+              {
+                loc: ["body", "importe"],
+                msg: "Input should be greater than 0",
+                type: "greater_than",
+              },
+            ],
+          }),
+          {
+            status: 422,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "LIMITE_EXCEDIDO", mensaje: "Muy rápido." }), {
-          status: 429,
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            error: "DEMASIADAS_SOLICITUDES",
+            mensaje: "Se superó el límite de solicitudes; espere un momento e intente de nuevo.",
+          }),
+          {
+            status: 429,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
       )
       .mockResolvedValueOnce(
         new Response(
@@ -401,8 +437,8 @@ describe("clientes API del frontend", () => {
     for (const [codigo, status] of [
       ["NO_AUTORIZADO", 401],
       ["CUENTA_NO_ENCONTRADA", 404],
-      ["SOLICITUD_INVALIDA", 422],
-      ["LIMITE_EXCEDIDO", 429],
+      ["ERROR_HTTP", 422],
+      ["DEMASIADAS_SOLICITUDES", 429],
       ["VENTANILLA_DESHABILITADA", 503],
     ] as const) {
       await expect(

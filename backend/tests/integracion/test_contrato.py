@@ -119,12 +119,19 @@ def test_nginx_responde_503_en_json_cuando_la_api_no_contesta_en_cada_ruta():
 
 def test_los_ajustes_tienen_su_propio_limite_de_tasa():
     texto = (RAIZ / "nginx" / "proxy-api.conf").read_text(encoding="utf-8")
-    bloque = texto.split("location = /api/ajustes {", 1)[1].split("\n}", 1)[0]
+    bloque = texto.split("location ~ ^/api/ajustes/?$ {", 1)[1].split("\n}", 1)[0]
+    bloque_api = texto.split("location /api/ {", 1)[1].split("\n}", 1)[0]
+    bloque_docs = texto.split("location ~ ^/(docs|redoc|openapi\\.json)$ {", 1)[1].split("\n}", 1)[
+        0
+    ]
 
     assert "limit_req zone=ajustes burst=5 nodelay;" in bloque
     assert "limit_req zone=transacciones" not in bloque
     assert "limit_req zone=consultas burst=40 nodelay;" in bloque
     assert "error_page 429 = @demasiadas_solicitudes;" in bloque
+    assert "limit_req zone=general burst=40 nodelay;" in bloque_api
+    assert "limit_req zone=general burst=40 nodelay;" in bloque_docs
+    assert "error_page 429 = @demasiadas_solicitudes;" in bloque_docs
 
 
 @pytest.mark.parametrize("configuracion", ["local.conf", "produccion.conf"])
@@ -132,13 +139,25 @@ def test_local_y_produccion_usan_el_mismo_proxy_y_limite(configuracion):
     texto = (RAIZ / "nginx" / configuracion).read_text(encoding="utf-8")
 
     assert "include /etc/nginx/proxy-api.conf;" in texto
+    assert "map $remote_addr $ip_limite" in texto
     assert "map $request_method $clave_limite_post" in texto
-    assert "POST $binary_remote_addr;" in texto
+    assert "POST $ip_limite;" in texto
     assert "limit_req_zone $clave_limite_post zone=transacciones" in texto
     assert "limit_req_zone $clave_limite_post zone=ajustes:10m rate=5r/m;" in texto
     assert "map $request_method $clave_limite_consultas" in texto
-    assert "GET $binary_remote_addr;" in texto
+    assert "GET $ip_limite;" in texto
     assert "limit_req_zone $clave_limite_consultas zone=consultas" in texto
+    assert "limit_req_zone $ip_limite zone=general:10m rate=20r/s;" in texto
+
+
+def test_vps_incluye_cabeceras_de_seguridad():
+    texto = (RAIZ / "nginx" / "vps" / "banco-smr.kodicx.dev.conf").read_text(encoding="utf-8")
+
+    assert 'add_header X-Frame-Options "DENY" always;' in texto
+    assert 'add_header Referrer-Policy "no-referrer" always;' in texto
+    assert "Permissions-Policy" in texto
+    assert "Content-Security-Policy" in texto
+    assert "frame-ancestors 'none'" in texto
 
 
 # --- SolTransf ---

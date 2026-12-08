@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from app.api.autorizacion import exigir_clave_ventanilla
 from app.api.cabeceras import SIN_CACHE
@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
     },
 )
 async def registrar_ajuste(
+    request: Request,
     solicitud: SolicitudAjuste,
     procesador: Annotated[ProcesadorTransacciones, Depends(obtener_procesador)],
 ) -> RespuestaJSONDecimal:
@@ -69,5 +70,16 @@ async def registrar_ajuste(
         )
     comprobante = DetalleTransaccion.desde_detalle(
         detalle.transaccion, detalle.titular_origen, detalle.motivo_rechazo, detalle.movimientos
+    )
+    cliente_ip = request.client.host if request.client else "desconocida"
+    logger.info(
+        "Ajuste de ventanilla %s (%s) cuenta=%s tipo=%s estatus=%s rechazo=%s ip=%s",
+        comprobante.folio_operacion,
+        comprobante.folio_solicitud,
+        comprobante.cuenta_origen,
+        comprobante.tipo_operacion,
+        comprobante.estatus,
+        comprobante.codigo_rechazo,
+        cliente_ip,
     )
     return RespuestaJSONDecimal(comprobante.model_dump(), status_code=201, headers=SIN_CACHE)

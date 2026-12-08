@@ -50,7 +50,12 @@ class Configuracion(BaseSettings):
     @field_validator("clave_ventanilla")
     @classmethod
     def exigir_clave_larga(cls, valor: SecretStr | None) -> SecretStr | None:
-        if valor is not None and len(valor.get_secret_value()) < 32:
+        if valor is None:
+            return None
+        secreto = valor.get_secret_value()
+        if secreto != secreto.strip():
+            raise ValueError("CLAVE_VENTANILLA no debe tener espacios al inicio ni al final")
+        if len(secreto) < 32:
             raise ValueError("CLAVE_VENTANILLA debe tener al menos 32 caracteres")
         return valor
 

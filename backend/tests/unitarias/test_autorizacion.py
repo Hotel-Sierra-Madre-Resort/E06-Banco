@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 import httpx
@@ -45,8 +46,9 @@ async def test_clave_correcta_deja_pasar():
         {"Authorization": "Bearer clave-con-acento-ñ-de-32-caracteres".encode("latin-1")},
     ],
 )
-async def test_sin_clave_valida_responde_401_sin_distinguir_el_motivo(cabeceras):
-    respuesta = await enviar(crear_app(CLAVE), cabeceras)
+async def test_sin_clave_valida_responde_401_sin_distinguir_el_motivo(cabeceras, caplog):
+    with caplog.at_level(logging.WARNING, logger="app.api.autorizacion"):
+        respuesta = await enviar(crear_app(CLAVE), cabeceras)
 
     assert respuesta.status_code == 401
     assert respuesta.headers["WWW-Authenticate"] == "Bearer"
@@ -55,10 +57,14 @@ async def test_sin_clave_valida_responde_401_sin_distinguir_el_motivo(cabeceras)
         "error": "NO_AUTORIZADO",
         "mensaje": "Se requiere la clave de la ventanilla del Banco.",
     }
+    assert "Intento no autorizado" in caplog.text
+    assert CLAVE not in caplog.text
+    assert "otra-clave-de-ventanilla" not in caplog.text
 
 
 async def test_sin_clave_configurada_la_ventanilla_responde_503():
     respuesta = await enviar(crear_app(None), {"Authorization": f"Bearer {CLAVE}"})
 
     assert respuesta.status_code == 503
+    assert respuesta.headers["Cache-Control"] == "no-store"
     assert respuesta.json()["error"] == "VENTANILLA_DESHABILITADA"

@@ -220,6 +220,12 @@ def test_clave_de_ventanilla_corta_falla_al_arrancar():
         Configuracion(_env_file=None, url_bd=URL_VALIDA, clave_ventanilla="k" * 31)
 
 
+@pytest.mark.parametrize("valor", [" " + "k" * 32, "k" * 32 + " ", " " * 31 + "k"])
+def test_clave_de_ventanilla_con_espacios_en_extremos_falla_al_arrancar(valor):
+    with pytest.raises(ValidationError, match="espacios"):
+        Configuracion(_env_file=None, url_bd=URL_VALIDA, clave_ventanilla=valor)
+
+
 def test_lee_la_clave_de_ventanilla_sin_exponerla(monkeypatch):
     monkeypatch.setenv("URL_BD", URL_VALIDA)
     monkeypatch.setenv("CLAVE_VENTANILLA", CLAVE_DE_PRUEBA)

@@ -1,6 +1,7 @@
 """Clave única de la ventanilla del Banco, enviada como `Authorization: Bearer <clave>`."""
 
 import hashlib
+import logging
 import secrets
 from typing import Annotated
 
@@ -19,6 +20,7 @@ VENTANILLA_DESHABILITADA = Error(
     mensaje="La ventanilla del Banco no está habilitada en este servidor.",
 )
 
+logger = logging.getLogger(__name__)
 esquema_bearer = HTTPBearer(auto_error=False, description="Clave de la ventanilla del Banco")
 
 
@@ -43,6 +45,8 @@ async def exigir_clave_ventanilla(
         raise RechazoDeVentanilla(503, VENTANILLA_DESHABILITADA, SIN_CACHE)
     recibida = credenciales.credentials if credenciales is not None else ""
     if not secrets.compare_digest(huella(recibida), huella(clave.get_secret_value())):
+        cliente_ip = request.client.host if request.client else "desconocida"
+        logger.warning("Intento no autorizado en la ventanilla del Banco desde %s", cliente_ip)
         raise RechazoDeVentanilla(401, NO_AUTORIZADO, SIN_CACHE | {"WWW-Authenticate": "Bearer"})
 
 

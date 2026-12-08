@@ -245,7 +245,7 @@ Devuelve el libro contable global ordenado del movimiento más reciente al más 
   "movimientos": [
     {
       "folio_operacion": "OP-2026-000042",
-      "fecha_hora": "2026-12-06T14:22:10.123456-07:00",
+      "fecha_hora": "2026-12-06T14:22:10-07:00",
       "numero_cuenta": "4001000001",
       "titular": "Mariana Salcido Ruiz",
       "tipo_movimiento": "RETIRO",

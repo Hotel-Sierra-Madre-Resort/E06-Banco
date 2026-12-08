@@ -59,7 +59,7 @@ def cliente_que_valida_el_contrato(app: FastAPI) -> httpx.AsyncClient:
             esquema = esquema_de_respuesta(documento, respuesta.status_code, URL, "get")
         elif metodo == "GET" and ruta.startswith(f"{URL}/"):
             esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_DETALLE, "get")
-        elif metodo == "POST" and ruta == RUTA_AJUSTES and respuesta.status_code != 422:
+        elif metodo == "POST" and ruta == RUTA_AJUSTES:
             esquema = esquema_de_respuesta(documento, respuesta.status_code, RUTA_AJUSTES, "post")
         elif metodo == "GET" and ruta == RUTA_MOVIMIENTOS:
             esquema = esquema_de_respuesta(

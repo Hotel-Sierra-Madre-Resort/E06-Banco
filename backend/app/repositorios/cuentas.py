@@ -119,13 +119,18 @@ class RepositorioCuentas:
     def __init__(self, sesion: AsyncSession) -> None:
         self.sesion = sesion
 
-    async def bloquear(self, numeros: Collection[str]) -> dict[str, CuentaConsultada]:
+    async def bloquear(
+        self, numeros: Collection[str], *, solo_visibles: bool = False
+    ) -> dict[str, CuentaConsultada]:
         """Bloquea las cuentas hasta el fin de la transacción; las que no existen no aparecen."""
         # Bloquear siempre en orden de número evita deadlocks entre transferencias cruzadas.
+        condiciones = [Cuenta.numero_cuenta.in_(numeros)]
+        if solo_visibles:
+            condiciones.append(Cuenta.visible_en_consultas.is_(True))
         consulta = (
             select(Cuenta.numero_cuenta, Cuenta.estatus, Cuenta.saldo, Cliente.nombre)
             .join(Cliente, Cliente.id_cliente == Cuenta.id_cliente)
-            .where(Cuenta.numero_cuenta.in_(numeros))
+            .where(*condiciones)
             .order_by(Cuenta.numero_cuenta)
             .with_for_update(of=Cuenta)
         )
@@ -140,11 +145,14 @@ class RepositorioCuentas:
             for fila in filas
         }
 
-    async def titular_de(self, numero_cuenta: str) -> str | None:
+    async def titular_de(self, numero_cuenta: str, *, solo_visibles: bool = False) -> str | None:
+        condiciones = [Cuenta.numero_cuenta == numero_cuenta]
+        if solo_visibles:
+            condiciones.append(Cuenta.visible_en_consultas.is_(True))
         return await self.sesion.scalar(
             select(Cliente.nombre)
             .join(Cuenta, Cuenta.id_cliente == Cliente.id_cliente)
-            .where(Cuenta.numero_cuenta == numero_cuenta)
+            .where(*condiciones)
         )
 
     async def cargar(self, numero_cuenta: str, importe: Decimal) -> Decimal:

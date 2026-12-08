@@ -126,10 +126,27 @@ describe("usarVentanilla (composable)", () => {
         respuestaJson({ error: "CUENTA_NO_ENCONTRADA", mensaje: "No existe." }, 404),
       )
       .mockResolvedValueOnce(
-        respuestaJson({ error: "SOLICITUD_INVALIDA", mensaje: "Importe inválido." }, 422),
+        respuestaJson(
+          {
+            detail: [
+              {
+                loc: ["body", "importe"],
+                msg: "Input should be greater than 0",
+                type: "greater_than",
+              },
+            ],
+          },
+          422,
+        ),
       )
       .mockResolvedValueOnce(
-        respuestaJson({ error: "LIMITE_EXCEDIDO", mensaje: "Demasiados intentos." }, 429),
+        respuestaJson(
+          {
+            error: "DEMASIADAS_SOLICITUDES",
+            mensaje: "Se superó el límite de solicitudes; espere un momento e intente de nuevo.",
+          },
+          429,
+        ),
       )
       .mockResolvedValueOnce(
         respuestaJson(
@@ -154,7 +171,12 @@ describe("usarVentanilla (composable)", () => {
     expect(ventanilla.error.value).toContain("clave");
 
     ventanilla.guardarClave("clave-valida");
-    for (const estadoEsperado of [404, 422, 429, 503] as const) {
+    for (const [estadoEsperado, textoEsperado] of [
+      [404, "No existe"],
+      [422, "no son válidos"],
+      [429, "límite"],
+      [503, "Ventanilla deshabilitada"],
+    ] as const) {
       await ventanilla.enviarAjuste({
         numero_cuenta: "7044102836",
         tipo: "DEPOSITO",
@@ -162,7 +184,7 @@ describe("usarVentanilla (composable)", () => {
         concepto: "Prueba",
       });
       expect(ventanilla.errorEstadoHttp.value).toBe(estadoEsperado);
-      expect(ventanilla.error.value).toBeTruthy();
+      expect(ventanilla.error.value).toContain(textoEsperado);
       expect(ventanilla.autenticado.value).toBe(true);
     }
 
@@ -477,18 +499,39 @@ describe("VentanillaVista (/ventanilla)", () => {
     await wrapper.get('[data-testid="boton-revisar-ajuste"]').trigger("click");
 
     // 404, 422, 429, 503
-    for (const [status, codigo, mensaje] of [
-      [404, "CUENTA_NO_ENCONTRADA", "No existe la cuenta."],
-      [422, "SOLICITUD_INVALIDA", "Datos inválidos."],
-      [429, "LIMITE_EXCEDIDO", "Demasiados intentos."],
-      [503, "VENTANILLA_DESHABILITADA", "Ventanilla deshabilitada."],
+    for (const [status, cuerpoError, textoEsperado] of [
+      [404, { error: "CUENTA_NO_ENCONTRADA", mensaje: "No existe la cuenta." }, "No existe"],
+      [
+        422,
+        {
+          detail: [
+            {
+              loc: ["body", "importe"],
+              msg: "Input should be greater than 0",
+              type: "greater_than",
+            },
+          ],
+        },
+        "no son válidos",
+      ],
+      [
+        429,
+        {
+          error: "DEMASIADAS_SOLICITUDES",
+          mensaje: "Se superó el límite de solicitudes; espere un momento e intente de nuevo.",
+        },
+        "límite",
+      ],
+      [
+        503,
+        { error: "VENTANILLA_DESHABILITADA", mensaje: "Ventanilla deshabilitada." },
+        "Ventanilla deshabilitada",
+      ],
     ] as const) {
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-        respuestaJson({ error: codigo, mensaje }, status),
-      );
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(respuestaJson(cuerpoError, status));
       await wrapper.get('[data-testid="boton-confirmar-ajuste"]').trigger("click");
       await flushPromises();
-      expect(wrapper.get('[data-testid="error-ventanilla"]').text()).toBeTruthy();
+      expect(wrapper.get('[data-testid="error-ventanilla"]').text()).toContain(textoEsperado);
       expect(wrapper.find('[data-testid="input-clave-ventanilla"]').exists()).toBe(false);
     }
 

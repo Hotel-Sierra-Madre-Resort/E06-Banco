@@ -95,6 +95,7 @@ export function usarVentanilla() {
     controladorActivo = controlador;
 
     enviando.value = true;
+    resultado.value = null;
     error.value = null;
     errorEstadoHttp.value = null;
 

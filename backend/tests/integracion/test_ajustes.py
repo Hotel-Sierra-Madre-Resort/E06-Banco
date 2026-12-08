@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections import Counter
 from decimal import Decimal
 
@@ -284,3 +285,42 @@ async def test_el_openapi_pide_la_clave_bearer(app):
     assert operacion["operationId"] == "registrarAjuste"
     assert operacion["security"] == [{"HTTPBearer": []}]
     assert {"201", "401", "404", "422", "503"} <= set(operacion["responses"])
+
+
+async def test_no_ajusta_cuentas_ocultas(cliente, motor, crear_cuenta):
+    await crear_cuenta(CUENTA, saldo="100.00", titular=TITULAR, visible_en_consultas=False)
+
+    respuesta = await enviar_ajuste(cliente, ajuste())
+
+    assert respuesta.status_code == 404
+    assert respuesta.headers["Cache-Control"] == "no-store"
+    assert respuesta.json()["error"] == "CUENTA_NO_ENCONTRADA"
+    assert await contar(motor, "transaccion") == 0
+
+
+async def test_desbordamiento_de_saldo_en_ajuste_responde_r05(cliente, motor, crear_cuenta):
+    await crear_cuenta(CUENTA, saldo="9999999999.00", titular=TITULAR)
+
+    respuesta = await enviar_ajuste(cliente, ajuste(importe=500))
+
+    assert respuesta.status_code == 201
+    cuerpo = respuesta.json()
+    assert (cuerpo["estatus"], cuerpo["codigo_rechazo"]) == ("RECHAZADA", "R05")
+    assert cuerpo["movimientos"] == []
+    assert await saldo(motor, CUENTA) == Decimal("9999999999.00")
+
+
+async def test_ajuste_registra_evento_estructurado_sin_exponer_la_clave(
+    cliente, crear_cuenta, caplog
+):
+    await crear_cuenta(CUENTA, saldo="100.00", titular=TITULAR)
+
+    with caplog.at_level(logging.INFO, logger="app.api.ajustes"):
+        respuesta = await enviar_ajuste(cliente, ajuste())
+
+    assert respuesta.status_code == 201
+    cuerpo = respuesta.json()
+    assert cuerpo["folio_operacion"] in caplog.text
+    assert CUENTA in caplog.text
+    assert "APROBADA" in caplog.text
+    assert CLAVE not in caplog.text

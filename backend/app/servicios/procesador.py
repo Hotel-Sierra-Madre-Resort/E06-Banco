@@ -134,7 +134,7 @@ class ProcesadorTransacciones:
     async def registrar_ajuste_r05(self, ajuste: AjusteDelBanco) -> TransaccionDetallada:
         async with self.sesion.begin():
             motivos = await self.transacciones.motivos_de_rechazo()
-            titular = await self.cuentas.titular_de(ajuste.numero_cuenta)
+            titular = await self.cuentas.titular_de(ajuste.numero_cuenta, solo_visibles=True)
             fecha_hora = ahora_en_hermosillo()
             folio = await self.transacciones.reservar_folio_operacion(fecha_hora)
             solicitud = ajuste.como_solicitud(folio, titular, fecha_hora)
@@ -146,7 +146,7 @@ class ProcesadorTransacciones:
         async with self.sesion.begin():
             # Se leen antes de bloquear la cuenta, para no alargar el bloqueo.
             motivos = await self.transacciones.motivos_de_rechazo()
-            cuentas = await self.cuentas.bloquear({ajuste.numero_cuenta})
+            cuentas = await self.cuentas.bloquear({ajuste.numero_cuenta}, solo_visibles=True)
             cuenta = cuentas.get(ajuste.numero_cuenta)
             if cuenta is None:
                 raise CuentaNoEncontrada(ajuste.numero_cuenta)

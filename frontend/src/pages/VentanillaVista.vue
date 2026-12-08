@@ -235,10 +235,13 @@ function manejarCerrarVentanilla(): void {
                 type="text"
                 inputmode="decimal"
                 placeholder="0.00"
+                :aria-invalid="errorImporte ? 'true' : undefined"
+                :aria-describedby="errorImporte ? 'error-ajuste-importe' : undefined"
                 class="cifra-tabular h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none disabled:opacity-60"
               />
               <p
                 v-if="errorImporte"
+                id="error-ajuste-importe"
                 data-testid="error-importe"
                 class="text-xs text-destructive-muted-foreground"
               >
@@ -265,6 +268,7 @@ function manejarCerrarVentanilla(): void {
 
         <div
           v-if="advertenciaOperacion"
+          role="status"
           class="flex items-start gap-2 rounded-md border border-warning-border bg-warning-muted px-3 py-2.5 text-xs text-warning-muted-foreground"
         >
           <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
