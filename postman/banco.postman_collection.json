@@ -289,7 +289,7 @@
       ],
       "request": {
         "method": "POST",
-        "description": "Importe máximo permitido: supera el saldo de la cuenta con fondos de RES.",
+        "description": "La cuenta 3514126829 de la semilla tiene $1,500.00; el importe la supera.",
         "header": [
           {
             "key": "Content-Type",
@@ -298,7 +298,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 9999999999.99,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126829\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 3800.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"

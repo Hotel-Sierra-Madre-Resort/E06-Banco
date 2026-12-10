@@ -85,13 +85,14 @@ curl -X POST http://localhost:8080/api/transacciones \
   }'
 ```
 
-Con la semilla cargada, esa transferencia se aprueba. Con un importe mayor que el saldo de la cuenta (por ejemplo, 150000.00) la respuesta es R03.
+Con la semilla cargada, esa transferencia se aprueba. Desde `3514126829`, la cuenta de Mariana con poco saldo, la misma transferencia da R03.
 
 ## Cuentas de prueba
 
-La semilla crea 12 cuentas:
+La semilla crea 13 cuentas:
 
-- `3514126802`, de Mariana Salcido Ruiz, con $100,000.00: la cuenta de cliente con la que todos los sistemas prueban sus cobros (R03 se prueba con un importe mayor que su saldo).
+- `3514126802`, de Mariana Salcido Ruiz, con $100,000.00: la cuenta de cliente con la que todos los sistemas prueban sus cobros.
+- `3514126829`, también de Mariana, ACTIVA con $1,500.00, para probar R03 (fondos insuficientes).
 - `3514126810`, también de Mariana, INACTIVA con $5,000.00, para probar R01 y R02.
 - `8103021410`, la cuenta comercial del hotel, en $0.00.
 - Por cada sistema, una cuenta receptora a nombre del área (por ejemplo, `Gestión de Reservas (RES)`) con $10,000.00.

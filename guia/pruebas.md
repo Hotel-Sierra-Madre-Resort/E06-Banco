@@ -13,7 +13,7 @@ Usa un folio nuevo en cada uno, salvo en el de folio repetido. Las cuentas son l
 | 3 | Retiro aprobado | Sin `cuenta_destino` | `APROBADA`, `RETIRO` |
 | 4 | Cuenta de origen inactiva | `cuenta_origen`: `3514126810`, titular `Mariana Salcido Ruiz` | `RECHAZADA`, `R01` |
 | 5 | Cuenta de destino inactiva | `cuenta_destino`: `3514126810` | `RECHAZADA`, `R02` |
-| 6 | Fondos insuficientes | `3514126802`, importe mayor que su saldo (por ejemplo `1000000.00`) | `RECHAZADA`, `R03` |
+| 6 | Fondos insuficientes | `cuenta_origen`: `3514126829` (Mariana Salcido Ruiz, $1,500.00), importe mayor (por ejemplo `3800.00`) | `RECHAZADA`, `R03` |
 | 7 | Titular distinto | Otro nombre en `titular_origen` | `RECHAZADA`, `R04` |
 | 8 | Solicitud inválida | `importe`: `0` | `RECHAZADA`, `R06` |
 | 9 | Folio repetido | Reenvía la solicitud del escenario 1 sin cambiar nada | El mismo comprobante: mismo `folio_operacion` |

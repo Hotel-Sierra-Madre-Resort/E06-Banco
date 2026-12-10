@@ -28,6 +28,7 @@ AREAS_POR_SISTEMA = {
 }
 SALDOS_INICIALES = {
     "3514126802": Decimal("100000.00"),
+    "3514126829": Decimal("1500.00"),
     "3514126810": Decimal("5000.00"),
     "8103021410": Decimal("0.00"),
     "1169069898": Decimal("100000.00"),
@@ -56,7 +57,7 @@ async def test_cargarla_dos_veces_no_duplica_ni_cambia_saldos(motor):
 
     await cargar_semilla(motor)
 
-    assert await contar(motor, "cuenta") == 12
+    assert await contar(motor, "cuenta") == 13
     assert await saldo(motor, MARIANA) == Decimal("1.00")
 
 
@@ -108,7 +109,7 @@ async def test_cada_cliente_de_la_semilla_tiene_una_sola_cuenta_salvo_mariana(mo
         "SELECT nombre, count(*) FROM cuenta JOIN cliente USING (id_cliente) "
         "GROUP BY nombre HAVING count(*) > 1",
     )
-    assert [tuple(fila) for fila in filas] == [("Mariana Salcido Ruiz", 2)]
+    assert [tuple(fila) for fila in filas] == [("Mariana Salcido Ruiz", 3)]
 
 
 async def test_no_queda_ningun_titular_pendiente(motor):
@@ -211,7 +212,7 @@ async def test_borra_las_cuentas_retiradas_que_no_tienen_movimientos(motor):
 
     numeros = {numero for (numero,) in await consultar(motor, "SELECT numero_cuenta FROM cuenta")}
     assert numeros.isdisjoint(CUENTAS_RETIRADAS)
-    assert await contar(motor, "cuenta") == 12
+    assert await contar(motor, "cuenta") == 13
 
 
 async def test_conserva_una_cuenta_retirada_que_ya_tiene_movimientos(motor, cliente):
@@ -290,7 +291,7 @@ async def test_asigna_sistema_y_visibilidad_a_las_12_cuentas(motor):
     )
     por_numero = {numero: (sistema, visible) for numero, sistema, visible in filas}
 
-    assert len(por_numero) == 12
+    assert len(por_numero) == 13
     for sistema in SISTEMAS:
         assert por_numero[sistema.receptora] == (sistema.sistema, True)
 

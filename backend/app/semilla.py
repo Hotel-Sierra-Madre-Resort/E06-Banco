@@ -51,6 +51,7 @@ CLIENTES_DEL_PR8 = [
         TipoCliente.GENERAL,
         [
             CuentaSemilla("3514126802", SALDO_INICIAL_CLIENTES),
+            CuentaSemilla("3514126829", Decimal("1500.00")),
             CuentaSemilla("3514126810", Decimal("5000.00"), EstatusCuenta.INACTIVA),
         ],
     ),

@@ -6,6 +6,7 @@ Estas cuentas no son de ningún equipo en particular. La de Mariana Salcido Ruiz
 |---|---|---|---|---|
 | `3514126802` | Cliente con fondos (ejemplo del Pr8) | Mariana Salcido Ruiz | ACTIVA | 100,000.00 |
 | `8103021410` | Cuenta comercial del hotel | Hotel Resort Sierra Madre | ACTIVA | 0.00 |
+| `3514126829` | Saldo insuficiente | Mariana Salcido Ruiz | ACTIVA | 1,500.00 |
 | `3514126810` | Cuenta inactiva | Mariana Salcido Ruiz | INACTIVA | 5,000.00 |
 
 En `titular_origen` escribe `Mariana Salcido Ruiz` completo. El Banco no distingue mayúsculas, acentos ni espacios de más, pero `Mariana Salcido` da R04.
@@ -19,7 +20,7 @@ También obtienes R01 o R02 con un número de 10 dígitos que no exista, por eje
 
 ## Cómo probar fondos insuficientes (R03)
 
-Manda desde `3514126802` un importe mayor que su saldo actual, por ejemplo `1000000.00`. El saldo en vivo está en [Cuentas y saldos](https://banco-smr.kodicx.dev/cuentas).
+Usa como `cuenta_origen` la `3514126829`, con titular `Mariana Salcido Ruiz`: tiene $1,500.00, así que cualquier cobro mayor se rechaza con **R03**. Un rechazo no mueve saldos, por lo que la cuenta sirve igual para todos los equipos. El saldo en vivo está en [Cuentas y saldos](https://banco-smr.kodicx.dev/cuentas).
 
 !!! warning "El saldo de Mariana es compartido"
     Todos los equipos cobran a la misma cuenta, así que su saldo cambia todo el tiempo. Revisa el saldo actual antes de probar un caso que dependa de él.
