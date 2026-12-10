@@ -163,13 +163,13 @@ Devuelve las cuentas de prueba con su saldo actual, ordenadas por sistema (prime
   "desplazamiento": 0,
   "cuentas": [
     {
-      "numero_cuenta": "6620318475",
-      "titular": "Ángel Antonio Apáez Acuña",
+      "numero_cuenta": "3514126802",
+      "titular": "Mariana Salcido Ruiz",
       "tipo_cliente": "GENERAL",
       "estatus": "ACTIVA",
-      "saldo": 36869.50,
+      "saldo": 86869.50,
       "fecha_apertura": "2026-01-01",
-      "sistema": "RES",
+      "sistema": null,
       "ultimo_movimiento": "2026-12-03T16:49:36-07:00"
     }
   ]
@@ -192,17 +192,17 @@ Devuelve el estado de cuenta: los totales del periodo y los movimientos, del má
 
 ```json
 {
-  "numero_cuenta": "6620318475",
+  "numero_cuenta": "3514126802",
   "periodo": {
     "desde": "2026-11-01", "hasta": "2026-12-05",
-    "saldo_inicial": 50000.00, "abonos": 1250.00, "cargos": 14380.50, "saldo_final": 36869.50
+    "saldo_inicial": 100000.00, "abonos": 1250.00, "cargos": 14380.50, "saldo_final": 86869.50
   },
   "total": 44, "limite": 25, "desplazamiento": 0,
   "movimientos": [
     {
       "folio_operacion": "OP-2026-000148", "fecha_hora": "2026-12-03T16:49:36-07:00",
       "tipo_movimiento": "RETIRO", "tipo_operacion": "TRANSFERENCIA",
-      "importe": 1850.00, "saldo_resultante": 36869.50,
+      "importe": 1850.00, "saldo_resultante": 86869.50,
       "contraparte": "2047391856", "sistema_solicitante": "RES",
       "concepto": "Anticipo de reservación"
     }

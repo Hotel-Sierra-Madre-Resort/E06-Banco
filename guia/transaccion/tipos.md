@@ -14,9 +14,9 @@ Es el caso normal de un cobro: el cliente paga y el dinero pasa de su cuenta a l
 
 ```json
 {
-  "cuenta_origen": "3729104658",
+  "cuenta_origen": "3514126802",
   "cuenta_destino": "6094582731",
-  "titular_origen": "Juan Ramón Molinares Gutiérrez",
+  "titular_origen": "Mariana Salcido Ruiz",
   "importe": 1200.00
 }
 ```
@@ -29,9 +29,9 @@ Es el caso normal de un cobro: el cliente paga y el dinero pasa de su cuenta a l
 
 ```json
 {
-  "cuenta_origen": "3729104658",
-  "cuenta_destino": "3729104658",
-  "titular_origen": "Juan Ramón Molinares Gutiérrez",
+  "cuenta_origen": "3514126802",
+  "cuenta_destino": "3514126802",
+  "titular_origen": "Mariana Salcido Ruiz",
   "importe": 5000.00
 }
 ```
@@ -45,8 +45,8 @@ Sin `cuenta_destino` (o con `null` o `""`). El importe se resta de la cuenta de 
 
 ```json
 {
-  "cuenta_origen": "3729104658",
-  "titular_origen": "Juan Ramón Molinares Gutiérrez",
+  "cuenta_origen": "3514126802",
+  "titular_origen": "Mariana Salcido Ruiz",
   "importe": 300.00
 }
 ```

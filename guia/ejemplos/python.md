@@ -68,9 +68,9 @@ from banco import armar_solicitud, enviar_transaccion, nuevo_folio
 
 solicitud = armar_solicitud(
     folio=nuevo_folio(42),  # tu consecutivo persistente
-    cuenta_origen="8853016247",
+    cuenta_origen="3514126802",
     cuenta_destino="4418720593",
-    titular_origen="Jesús Ángel Flores Brockman",
+    titular_origen="Mariana Salcido Ruiz",
     importe="845.50",
     concepto="Consumo mesa 12, ticket 3391",
 )

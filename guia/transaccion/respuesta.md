@@ -8,7 +8,7 @@ Si el Banco pudo leer tu solicitud, responde **200** con el comprobante: la inte
   "folio_solicitud": "SRE-2026-000042",
   "fecha_hora": "2026-11-26T14:05:01-07:00",
   "tipo_operacion": "TRANSFERENCIA",
-  "cuenta_origen": "8853016247",
+  "cuenta_origen": "3514126802",
   "cuenta_destino": "4418720593",
   "importe": 845.50,
   "estatus": "APROBADA",

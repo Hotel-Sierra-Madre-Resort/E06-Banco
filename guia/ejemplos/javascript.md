@@ -69,9 +69,9 @@ import { armarSolicitud, enviarTransaccion, nuevoFolio } from "./banco.js";
 
 const solicitud = armarSolicitud({
   folio: nuevoFolio(42), // tu consecutivo persistente
-  cuentaOrigen: "8853016247",
+  cuentaOrigen: "3514126802",
   cuentaDestino: "4418720593",
-  titularOrigen: "Jesús Ángel Flores Brockman",
+  titularOrigen: "Mariana Salcido Ruiz",
   importe: 845.5,
   concepto: "Consumo mesa 12, ticket 3391",
 });

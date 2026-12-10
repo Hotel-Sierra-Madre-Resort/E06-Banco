@@ -5,7 +5,7 @@
 El comprobante no dice qué campo falló. Las causas más comunes, de la más a la menos frecuente:
 
 - El prefijo del folio no es tu sistema (`RES-...` con `"sistema_solicitante": "SPA"`).
-- Las cuentas van como número (`8853016247`) en lugar de texto (`"8853016247"`).
+- Las cuentas van como número (`3514126802`) en lugar de texto (`"3514126802"`).
 - El importe va como texto (`"845.50"`), es 0 o negativo, o trae más de 2 decimales por un cálculo en punto flotante.
 - La fecha no está en ISO 8601 (`26/11/2026`).
 - `titular_origen` viene vacío.
@@ -17,7 +17,7 @@ Los campos que llegaron mal vienen en `null` en el comprobante. La lista complet
 
 - Revisa que mandes el titular de la cuenta de **origen**, no el de la destino.
 - Si cobras desde tu receptora, el titular es el nombre del área, por ejemplo `Gestión de Spa (SPA)`, con todo y el paréntesis.
-- Mayúsculas, acentos y espacios dobles no importan, pero el nombre tiene que estar completo: `Jesús Flores` no es `Jesús Ángel Flores Brockman`.
+- Mayúsculas, acentos y espacios dobles no importan, pero el nombre tiene que estar completo: `Mariana Salcido` no es `Mariana Salcido Ruiz`.
 
 ## Me sale R03 y la cuenta tenía fondos
 

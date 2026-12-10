@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import text
 
 from app.esquemas import EJEMPLOS_SOLTRANSF
@@ -13,18 +14,25 @@ from app.semilla import (
 )
 from tests.integracion.datos import MARIANA, contar, enviar, saldo, solicitud
 
-NOMBRES_DEL_PR8 = {"Mariana Salcido Ruiz", "Luis Fernando Arce Molina", "Hotel Resort Sierra Madre"}
-NOMBRES_DE_LA_DOCENTE = {"Regina Castañeda Olvera", "Consultoría Tech"}
-# Líderes de los 8 equipos que se conectan con el Banco y nombres de sus áreas.
-TITULARES_POR_SISTEMA = {
-    "RES": ("Ángel Antonio Apáez Acuña", "Gestión de Reservas (RES)"),
-    "VST": ("Héctor Alberto Ramos Parra", "Venta de Servicios Turísticos (VST)"),
-    "VGS": ("Jose Fernando Molinares Rosas", "Venta y Gestión de Souvenirs (VGS)"),
-    "SRE": ("Jesús Ángel Flores Brockman", "Servicio de Restaurante (SRE)"),
-    "SPA": ("Juan Ramón Molinares Gutiérrez", "Gestión de Spa (SPA)"),
-    "GEE": ("Marte López", "Gestión y Ejecución de Eventos (GEE)"),
-    "GJA": ("Cristian Jair Alcantar Cienfuegos", "Gestión de Juegos y Apuestas del Casino (GJA)"),
-    "CIO": ("Fernando Symonds Ortiz", "Servicio de Recepción (CIO)"),
+NOMBRES_DEL_PR8 = {"Mariana Salcido Ruiz", "Hotel Resort Sierra Madre"}
+NOMBRES_DE_LA_DOCENTE = {"Consultoría Tech"}
+AREAS_POR_SISTEMA = {
+    "RES": "Gestión de Reservas (RES)",
+    "VST": "Venta de Servicios Turísticos (VST)",
+    "VGS": "Venta y Gestión de Souvenirs (VGS)",
+    "SRE": "Servicio de Restaurante (SRE)",
+    "SPA": "Gestión de Spa (SPA)",
+    "GEE": "Gestión y Ejecución de Eventos (GEE)",
+    "GJA": "Gestión de Juegos y Apuestas del Casino (GJA)",
+    "CIO": "Servicio de Recepción (CIO)",
+}
+SALDOS_INICIALES = {
+    "3514126802": Decimal("100000.00"),
+    "3514126829": Decimal("1500.00"),
+    "3514126810": Decimal("5000.00"),
+    "8103021410": Decimal("0.00"),
+    "1169069898": Decimal("100000.00"),
+    **{sistema.receptora: Decimal("10000.00") for sistema in SISTEMAS},
 }
 
 
@@ -33,10 +41,11 @@ async def consultar(motor, sql: str) -> list:
         return list(await conexion.execute(text(sql)))
 
 
-async def test_carga_22_cuentas(motor):
+async def test_carga_12_cuentas_con_sus_saldos_iniciales(motor):
     await cargar_semilla(motor)
 
-    assert await contar(motor, "cuenta") == 22
+    filas = await consultar(motor, "SELECT numero_cuenta, saldo FROM cuenta")
+    assert dict(filas) == SALDOS_INICIALES
 
 
 async def test_cargarla_dos_veces_no_duplica_ni_cambia_saldos(motor):
@@ -48,7 +57,7 @@ async def test_cargarla_dos_veces_no_duplica_ni_cambia_saldos(motor):
 
     await cargar_semilla(motor)
 
-    assert await contar(motor, "cuenta") == 22
+    assert await contar(motor, "cuenta") == 13
     assert await saldo(motor, MARIANA) == Decimal("1.00")
 
 
@@ -83,14 +92,13 @@ async def titulares_por_cuenta(motor) -> dict[str, tuple[int, str, str]]:
     return {numero: (id_cliente, nombre, tipo) for numero, id_cliente, nombre, tipo in filas}
 
 
-async def test_cada_sistema_tiene_su_comercial_a_nombre_del_area_y_una_general_del_lider(motor):
+async def test_cada_sistema_tiene_solo_su_receptora_comercial_a_nombre_del_area(motor):
     await cargar_semilla(motor)
 
     titulares = await titulares_por_cuenta(motor)
     for sistema in SISTEMAS:
-        lider, area = TITULARES_POR_SISTEMA[sistema.sistema]
+        area = AREAS_POR_SISTEMA[sistema.sistema]
         assert titulares[sistema.receptora][1:] == (area, "COMERCIAL"), sistema.sistema
-        assert titulares[sistema.con_fondos][1:] == (lider, "GENERAL"), sistema.sistema
 
 
 async def test_cada_cliente_de_la_semilla_tiene_una_sola_cuenta_salvo_mariana(motor):
@@ -101,7 +109,7 @@ async def test_cada_cliente_de_la_semilla_tiene_una_sola_cuenta_salvo_mariana(mo
         "SELECT nombre, count(*) FROM cuenta JOIN cliente USING (id_cliente) "
         "GROUP BY nombre HAVING count(*) > 1",
     )
-    assert [tuple(fila) for fila in filas] == [("Mariana Salcido Ruiz", 2)]
+    assert [tuple(fila) for fila in filas] == [("Mariana Salcido Ruiz", 3)]
 
 
 async def test_no_queda_ningun_titular_pendiente(motor):
@@ -115,12 +123,12 @@ async def test_no_queda_ningun_titular_pendiente(motor):
 
 async def test_cargarla_sobre_la_semilla_anterior_reasigna_cuentas_y_borra_los_marcadores(motor):
     id_anterior = await insertar_cliente(motor, "FICRES0000003", "Titular pendiente RES 3")
-    await insertar_cuenta(motor, "6620318475", id_anterior, "77.00")
+    await insertar_cuenta(motor, "2047391856", id_anterior, "77.00")
 
     await cargar_semilla(motor)
 
-    assert (await titulares_por_cuenta(motor))["6620318475"][1] == "Ángel Antonio Apáez Acuña"
-    assert await saldo(motor, "6620318475") == Decimal("77.00")
+    assert (await titulares_por_cuenta(motor))["2047391856"][1] == "Gestión de Reservas (RES)"
+    assert await saldo(motor, "2047391856") == Decimal("77.00")
     assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'FICRES0000003'") == []
 
 
@@ -154,26 +162,45 @@ async def test_la_unica_cuenta_inactiva_es_la_del_pr8(motor):
     assert inactivas == [("3514126810",)]
 
 
-async def test_carga_las_cuentas_de_la_docente_con_titulares_y_correos_ficticios(motor):
+async def test_carga_la_cuenta_de_la_docente_con_correo_ficticio(motor):
     await cargar_semilla(motor)
 
     filas = await consultar(
         motor,
         "SELECT numero_cuenta, nombre, tipo_cliente, rfc, correo, saldo, estatus "
-        "FROM cuenta JOIN cliente USING (id_cliente) "
-        "WHERE rfc IN ('FICM000101AA1', 'FCV000101AA1') ORDER BY rfc DESC, saldo DESC",
-    )
-    fisica = ("Regina Castañeda Olvera", "GENERAL", "FICM000101AA1", "regina.castaneda@example.com")
-    moral = (
-        "Consultoría Tech",
-        "COMERCIAL",
-        "FCV000101AA1",
-        "contacto.consultoriatech@example.com",
+        "FROM cuenta JOIN cliente USING (id_cliente) WHERE rfc = 'FCV000101AA1'",
     )
     assert [tuple(fila) for fila in filas] == [
-        ("7044102836", *fisica, Decimal("50000.00"), "ACTIVA"),
-        ("1169069898", *moral, Decimal("50000.00"), "ACTIVA"),
+        (
+            "1169069898",
+            "Consultoría Tech",
+            "COMERCIAL",
+            "FCV000101AA1",
+            "contacto.consultoriatech@example.com",
+            Decimal("100000.00"),
+            "ACTIVA",
+        )
     ]
+
+
+@pytest.mark.parametrize(
+    ("rfc", "nombre", "numero"),
+    [
+        ("FICM000101AA1", "Regina Castañeda Olvera", "7044102836"),
+        ("FICPR80000002", "Luis Fernando Arce Molina", "7448067658"),
+        ("FICRES0000002", "Ángel Antonio Apáez Acuña", "6620318475"),
+    ],
+)
+async def test_borra_las_cuentas_y_los_clientes_retirados_sin_movimientos(
+    motor, rfc, nombre, numero
+):
+    id_retirado = await insertar_cliente(motor, rfc, nombre)
+    await insertar_cuenta(motor, numero, id_retirado, "50000.00")
+
+    await cargar_semilla(motor)
+
+    assert await consultar(motor, f"SELECT 1 FROM cuenta WHERE numero_cuenta = '{numero}'") == []
+    assert await consultar(motor, f"SELECT 1 FROM cliente WHERE rfc = '{rfc}'") == []
 
 
 async def test_borra_las_cuentas_retiradas_que_no_tienen_movimientos(motor):
@@ -185,7 +212,7 @@ async def test_borra_las_cuentas_retiradas_que_no_tienen_movimientos(motor):
 
     numeros = {numero for (numero,) in await consultar(motor, "SELECT numero_cuenta FROM cuenta")}
     assert numeros.isdisjoint(CUENTAS_RETIRADAS)
-    assert await contar(motor, "cuenta") == 22
+    assert await contar(motor, "cuenta") == 13
 
 
 async def test_conserva_una_cuenta_retirada_que_ya_tiene_movimientos(motor, cliente):
@@ -238,15 +265,11 @@ async def test_no_borra_un_cliente_retirado_de_la_semilla_que_todavia_tiene_cuen
     assert await consultar(motor, "SELECT 1 FROM cliente WHERE rfc = 'FICRES0000009'") == [(1,)]
 
 
-async def test_solo_usa_nombres_del_pr8_de_la_docente_de_los_lideres_y_de_las_areas(motor):
+async def test_solo_usa_nombres_del_pr8_de_la_docente_y_de_las_areas(motor):
     await cargar_semilla(motor)
 
     nombres = {nombre for (nombre,) in await consultar(motor, "SELECT nombre FROM cliente")}
-    permitidos = (
-        NOMBRES_DEL_PR8
-        | NOMBRES_DE_LA_DOCENTE
-        | {n for par in TITULARES_POR_SISTEMA.values() for n in par}
-    )
+    permitidos = NOMBRES_DEL_PR8 | NOMBRES_DE_LA_DOCENTE | set(AREAS_POR_SISTEMA.values())
     assert nombres == permitidos
 
 
@@ -260,7 +283,7 @@ async def test_los_ejemplos_del_contrato_dan_aprobada_y_r03(motor, cliente):
     assert sin_fondos.json()["codigo_rechazo"] == "R03"
 
 
-async def test_asigna_sistema_y_visibilidad_a_las_22_cuentas(motor):
+async def test_asigna_sistema_y_visibilidad_a_las_12_cuentas(motor):
     await cargar_semilla(motor)
 
     filas = await consultar(
@@ -268,10 +291,9 @@ async def test_asigna_sistema_y_visibilidad_a_las_22_cuentas(motor):
     )
     por_numero = {numero: (sistema, visible) for numero, sistema, visible in filas}
 
-    assert len(por_numero) == 22
+    assert len(por_numero) == 13
     for sistema in SISTEMAS:
-        for numero in (sistema.receptora, sistema.con_fondos):
-            assert por_numero[numero] == (sistema.sistema, True)
+        assert por_numero[sistema.receptora] == (sistema.sistema, True)
 
     for cliente_pr8 in CLIENTES_DEL_PR8:
         for cuenta in cliente_pr8.cuentas:
@@ -294,7 +316,7 @@ async def test_repetir_semilla_restaura_sistema_y_visibilidad_sin_cambiar_saldos
         await conexion.execute(
             text(
                 "UPDATE cuenta SET sistema = 'RES', visible_en_consultas = false, saldo = 4321.00 "
-                "WHERE numero_cuenta = '7044102836'"
+                "WHERE numero_cuenta = '1169069898'"
             )
         )
 
@@ -303,10 +325,10 @@ async def test_repetir_semilla_restaura_sistema_y_visibilidad_sin_cambiar_saldos
     filas = await consultar(
         motor,
         "SELECT numero_cuenta, sistema, visible_en_consultas, saldo FROM cuenta "
-        "WHERE numero_cuenta IN ('2047391856', '7044102836')",
+        "WHERE numero_cuenta IN ('2047391856', '1169069898')",
     )
     por_numero = {
         numero: (sistema, visible, saldo_bd) for numero, sistema, visible, saldo_bd in filas
     }
     assert por_numero["2047391856"] == ("RES", True, Decimal("123.45"))
-    assert por_numero["7044102836"] == (None, True, Decimal("4321.00"))
+    assert por_numero["1169069898"] == (None, True, Decimal("4321.00"))

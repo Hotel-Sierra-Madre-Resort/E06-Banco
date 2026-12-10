@@ -97,9 +97,9 @@ EJEMPLOS_SOLTRANSF = {
             "folio_solicitud": "RES-2026-000002",
             "sistema_solicitante": "RES",
             "fecha_hora": "2026-11-17T10:41:03-07:00",
-            "cuenta_origen": "7448067658",
+            "cuenta_origen": "3514126829",
             "cuenta_destino": "8103021410",
-            "titular_origen": "Luis Fernando Arce Molina",
+            "titular_origen": "Mariana Salcido Ruiz",
             "importe": 3800.00,
             "concepto": "Pago reservación SMR-2026-00151",
         },
@@ -239,7 +239,7 @@ class SolicitudAjuste(BaseModel):
         json_schema_extra={
             "examples": [
                 {
-                    "numero_cuenta": "7044102836",
+                    "numero_cuenta": "3514126802",
                     "tipo": "DEPOSITO",
                     "importe": 5000.00,
                     "concepto": "Recarga de fondos para pruebas",
