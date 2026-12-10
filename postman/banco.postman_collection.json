@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Banco E6 · BCO — POST /api/transacciones",
-    "description": "Pruebas de interconectividad del Banco (SolTransf 8 → EdoTransf 9). Usa las cuentas de la semilla del sistema RES; elige el entorno local o producción.",
+    "description": "Pruebas de interconectividad del Banco (SolTransf 8 → EdoTransf 9). Usa la cuenta de Mariana Salcido Ruiz y la receptora de RES de la semilla; elige el entorno local o producción.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -44,7 +44,7 @@
       ],
       "request": {
         "method": "POST",
-        "description": "Cuenta del líder de RES con fondos → cuenta receptora del área.",
+        "description": "Cuenta de Mariana Salcido Ruiz → cuenta receptora de RES.",
         "header": [
           {
             "key": "Content-Type",
@@ -53,7 +53,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -102,7 +102,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"6620318475\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"3514126802\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -151,7 +151,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": null,\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": null,\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -249,7 +249,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"3514126810\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"3514126810\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -298,7 +298,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 9999999999.99,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 9999999999.99,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -347,7 +347,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Otra Persona\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Otra Persona\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -396,7 +396,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"6620318475\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 9999999999.99,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"3514126802\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 9999999999.99,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -445,7 +445,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": -1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": -1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -493,7 +493,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"folio_solicitud\": \"{{folio_transferencia}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"6620318475\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Ángel Antonio Apáez Acuña\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
+          "raw": "{\n  \"folio_solicitud\": \"{{folio_transferencia}}\",\n  \"sistema_solicitante\": \"RES\",\n  \"fecha_hora\": \"{{$isoTimestamp}}\",\n  \"cuenta_origen\": \"3514126802\",\n  \"cuenta_destino\": \"2047391856\",\n  \"titular_origen\": \"Mariana Salcido Ruiz\",\n  \"importe\": 1.00,\n  \"concepto\": \"Prueba de interconectividad\"\n}",
           "options": {
             "raw": {
               "language": "json"

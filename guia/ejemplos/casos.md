@@ -23,9 +23,9 @@ Un ejemplo de cómo podría usar el Banco cada sistema. Son ilustrativos: el flu
   "folio_solicitud": "SPA-2026-000317",
   "sistema_solicitante": "SPA",
   "fecha_hora": "2026-11-26T16:40:00-07:00",
-  "cuenta_origen": "3729104658",
+  "cuenta_origen": "3514126802",
   "cuenta_destino": "6094582731",
-  "titular_origen": "Juan Ramón Molinares Gutiérrez",
+  "titular_origen": "Mariana Salcido Ruiz",
   "importe": 1200.00,
   "concepto": "Masaje relajante 60 min, cita 784"
 }
@@ -41,14 +41,14 @@ Si tu sistema tiene que devolverle dinero al cliente (un reembolso, o el premio 
   "sistema_solicitante": "GJA",
   "fecha_hora": "2026-11-26T23:15:00-07:00",
   "cuenta_origen": "1846093572",
-  "cuenta_destino": "6375920481",
+  "cuenta_destino": "3514126802",
   "titular_origen": "Gestión de Juegos y Apuestas del Casino (GJA)",
   "importe": 2500.00,
   "concepto": "Premio ruleta, mesa 4"
 }
 ```
 
-La receptora empieza en $0.00: necesita haber cobrado algo antes, o recibir un [depósito](../transaccion/tipos.md#deposito), para no recibir R03.
+La receptora empieza en $10,000.00. Si el pago al cliente es mayor que su saldo actual, el Banco responde R03; para seguir probando, recárgala con un [depósito](../transaccion/tipos.md#deposito).
 
 ## Si usas otro lenguaje
 

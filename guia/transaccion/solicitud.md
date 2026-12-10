@@ -7,9 +7,9 @@ Es el cuerpo JSON que mandas en `POST /api/transacciones`. Corresponde a la inte
   "folio_solicitud": "SRE-2026-000042",
   "sistema_solicitante": "SRE",
   "fecha_hora": "2026-11-26T14:05:00-07:00",
-  "cuenta_origen": "8853016247",
+  "cuenta_origen": "3514126802",
   "cuenta_destino": "4418720593",
-  "titular_origen": "Jesús Ángel Flores Brockman",
+  "titular_origen": "Mariana Salcido Ruiz",
   "importe": 845.50,
   "concepto": "Consumo mesa 12, ticket 3391"
 }
@@ -41,8 +41,8 @@ El prefijo del folio tiene que ser igual a `sistema_solicitante`. `SRE-2026-0000
 ### Las cuentas van como texto, no como número
 
 ```json
-"cuenta_origen": "8853016247"   // bien
-"cuenta_origen": 8853016247     // R06
+"cuenta_origen": "3514126802"   // bien
+"cuenta_origen": 3514126802     // R06
 ```
 
 Son siempre 10 dígitos exactos, sin guiones ni espacios.
@@ -79,7 +79,7 @@ El Banco compara `titular_origen` con el titular registrado de `cuenta_origen` i
 - acentos;
 - espacios al inicio, al final y dobles.
 
-`"jesus angel  FLORES brockman"` coincide con `Jesús Ángel Flores Brockman`. `"Jesús Flores"` no coincide: es R04.
+`"mariana  SALCIDO ruiz"` coincide con `Mariana Salcido Ruiz`. `"Mariana Salcido"` no coincide: es R04.
 
 ## Qué define el tipo de operación
 

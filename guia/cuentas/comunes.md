@@ -1,13 +1,14 @@
 # Cuentas comunes
 
-Estas cuentas no son de ningún equipo en particular. Son las de los ejemplos del Pr8 y una cuenta inactiva para probar los rechazos por cuenta.
+Estas cuentas no son de ningún equipo en particular. La de Mariana Salcido Ruiz es la cuenta de cliente con la que todos los sistemas prueban sus cobros, igual que en el escenario de prueba del hotel.
 
 | Cuenta | Uso | Titular | Estatus | Saldo inicial |
 |---|---|---|---|---|
-| `3514126802` | Cliente con fondos (ejemplo del Pr8) | Mariana Salcido Ruiz | ACTIVA | 20,000.00 |
-| `7448067658` | Cliente con saldo bajo (ejemplo del Pr8) | Luis Fernando Arce Molina | ACTIVA | 1,500.00 |
+| `3514126802` | Cliente con fondos (ejemplo del Pr8) | Mariana Salcido Ruiz | ACTIVA | 100,000.00 |
 | `8103021410` | Cuenta comercial del hotel | Hotel Resort Sierra Madre | ACTIVA | 0.00 |
 | `3514126810` | Cuenta inactiva | Mariana Salcido Ruiz | INACTIVA | 5,000.00 |
+
+En `titular_origen` escribe `Mariana Salcido Ruiz` completo. El Banco no distingue mayúsculas, acentos ni espacios de más, pero `Mariana Salcido` da R04.
 
 ## Para qué sirve la cuenta inactiva
 
@@ -16,5 +17,9 @@ Estas cuentas no son de ningún equipo en particular. Son las de los ejemplos de
 
 También obtienes R01 o R02 con un número de 10 dígitos que no exista, por ejemplo `0000000000`.
 
-!!! tip
-    Para tus pruebas normales usa las cuentas de tu equipo. Las del Pr8 las usan todos y su saldo cambia todo el tiempo.
+## Cómo probar fondos insuficientes (R03)
+
+Manda desde `3514126802` un importe mayor que su saldo actual, por ejemplo `1000000.00`. El saldo en vivo está en [Cuentas y saldos](https://banco-smr.kodicx.dev/cuentas).
+
+!!! warning "El saldo de Mariana es compartido"
+    Todos los equipos cobran a la misma cuenta, así que su saldo cambia todo el tiempo. Revisa el saldo actual antes de probar un caso que dependa de él.

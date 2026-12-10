@@ -85,23 +85,25 @@ curl -X POST http://localhost:8080/api/transacciones \
   }'
 ```
 
-Con la semilla cargada, esa transferencia se aprueba. Si cambias la cuenta de origen a `7448067658` y el titular a `Luis Fernando Arce Molina`, con un importe de 3800.00 la respuesta es R03.
+Con la semilla cargada, esa transferencia se aprueba. Con un importe mayor que el saldo de la cuenta (por ejemplo, 150000.00) la respuesta es R03.
 
 ## Cuentas de prueba
 
-La semilla crea 22 cuentas:
+La semilla crea 12 cuentas:
 
-- Las de los ejemplos del Pr8:
-  - `3514126802`, de Mariana Salcido Ruiz;
-  - `7448067658`, de Luis Fernando Arce Molina, con saldo bajo;
-  - `8103021410`, la cuenta comercial del hotel.
-- Por cada sistema, dos cuentas:
-  - una cuenta comercial que recibe los pagos;
-  - una cuenta de cliente con fondos (R03 se prueba con un importe mayor que su saldo).
-- Una cuenta inactiva, `3514126810`, para probar R01 y R02.
-- Dos cuentas de prueba para la docente, con fondos, de dos clientes ficticios (Regina Castañeda Olvera y Consultoría Tech), que aparecen en las consultas de cuentas pero no se publican en la guía.
+- `3514126802`, de Mariana Salcido Ruiz, con $100,000.00: la cuenta de cliente con la que todos los sistemas prueban sus cobros (R03 se prueba con un importe mayor que su saldo).
+- `3514126810`, también de Mariana, INACTIVA con $5,000.00, para probar R01 y R02.
+- `8103021410`, la cuenta comercial del hotel, en $0.00.
+- Por cada sistema, una cuenta receptora a nombre del área (por ejemplo, `Gestión de Reservas (RES)`) con $10,000.00.
+- Una cuenta de prueba para la docente, de Consultoría Tech, con $100,000.00, que aparece en las consultas de cuentas pero no se publica en la guía.
 
-La cuenta de cliente de cada sistema está a nombre del líder del equipo que lo desarrolla, y la cuenta comercial lleva el nombre del área (por ejemplo, `Gestión de Reservas (RES)`). Los números de cuenta y los titulares están en `backend/app/semilla.py`, que también da de baja las cuentas retiradas (`CUENTAS_RETIRADAS`) mientras no tengan movimientos.
+Los números de cuenta y los titulares están en `backend/app/semilla.py`, que también da de baja las cuentas retiradas (`CUENTAS_RETIRADAS`) mientras no tengan movimientos.
+
+Para dejar la base exactamente como la semilla recién cargada (sin transacciones ni movimientos, con los saldos iniciales y los folios desde `OP-AAAA-000001`), usa el reinicio. Borra todo el historial, así que haz un respaldo antes:
+
+```bash
+docker compose run --rm migraciones python -m app.reinicio --confirmar
+```
 
 ## Colección de Postman
 
